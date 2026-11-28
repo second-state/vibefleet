@@ -22,10 +22,19 @@
   $: rect = $windows.get(key());
   $: focused = $focusPrefix === key();
   $: name = blob?.name || path.split("/").pop() || path;
-  $: url = blob?.url ?? `${connection.apiBase}/api/file?path=${encodeURIComponent(path)}`;
+  // bust re-fetches from the gateway on ⟳ (screenshots/blob windows have
+  // nothing to reload — the ⟳ only shows for file-backed images).
+  let bust = 0;
+  $: url =
+    blob?.url ??
+    `${connection.apiBase}/api/file?path=${encodeURIComponent(path)}${bust ? `&t=${bust}` : ""}`;
 
   function key() {
     return winKey ?? "img:" + path;
+  }
+
+  function reload() {
+    if (!blob) bust = Date.now();
   }
 
   let loaded = false;
@@ -110,6 +119,16 @@
           on:mousedown={(e) => e.button === 0 && setAppearance({ termBg: path })}
         >
           {$t("termBtn")}
+        </button>
+      {/if}
+      {#if !blob}
+        <button
+          class="shrink-0 rounded px-1 text-xs text-slate-500 hover:text-slate-200"
+          title={$t("reloadContent")}
+          use:stopNative={["pointerdown"]}
+          on:mousedown={(e) => e.button === 0 && reload()}
+        >
+          ⟳
         </button>
       {/if}
       {#if loaded && natural.w > 0}

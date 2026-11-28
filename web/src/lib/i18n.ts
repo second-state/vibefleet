@@ -145,6 +145,7 @@ const zh = {
   canvasBtn: "画布",
   termBtn: "终端",
   closeWin: "关闭窗口",
+  reloadContent: "重新加载内容",
 };
 
 export type MsgKey = keyof typeof zh;
@@ -268,6 +269,7 @@ const en: Record<MsgKey, string> = {
   canvasBtn: "Canvas",
   termBtn: "Term",
   closeWin: "Close window",
+  reloadContent: "Reload content",
 };
 
 function translate(l: Lang, k: MsgKey, p?: Record<string, unknown>): string {

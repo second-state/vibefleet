@@ -81,18 +81,27 @@
   }
 
   onMount(async () => {
+    await reload();
+  });
+
+  /** Re-fetch the file (cache-busted) and re-render — the pane holds no
+   *  live connection, so edited content only shows up on demand. */
+  async function reload() {
+    error = "";
+    loaded = false;
     try {
-      const resp = await fetch(url);
+      const resp = await fetch(`${url}&t=${Date.now()}`);
       if (!resp.ok) {
         error = `HTTP ${resp.status}`;
         return;
       }
+      bodyEl.innerHTML = "";
       await render(await resp.text());
       loaded = true;
     } catch (e) {
       error = String(e);
     }
-  });
+  }
 
   // --- header drag ---
   let drag: { px: number; py: number; x: number; y: number } | null = null;
@@ -143,6 +152,14 @@
       <span class="min-w-0 flex-1 truncate text-xs font-medium text-slate-300" title={path}>
         {name}
       </span>
+      <button
+        class="shrink-0 rounded px-1 text-xs text-slate-500 hover:text-slate-200"
+        title={$t("reloadContent")}
+        use:stopNative={["pointerdown"]}
+        on:mousedown={(e) => e.button === 0 && reload()}
+      >
+        ⟳
+      </button>
       <a
         class="shrink-0 rounded px-1 text-xs text-slate-500 hover:text-slate-200"
         title={$t("download")}

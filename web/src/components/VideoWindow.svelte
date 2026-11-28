@@ -19,11 +19,17 @@
   $: focused = $focusPrefix === key();
   $: name = path.split("/").pop() || path;
   // inline=1: the gateway skips Content-Disposition: attachment, which would
-  // otherwise make the browser download instead of playing.
-  $: url = `${connection.apiBase}/api/file?path=${encodeURIComponent(path)}&inline=1`;
+  // otherwise make the browser download instead of playing. bust re-fetches
+  // from the gateway on ⟳.
+  let bust = 0;
+  $: url = `${connection.apiBase}/api/file?path=${encodeURIComponent(path)}&inline=1${bust ? `&t=${bust}` : ""}`;
 
   function key() {
     return "video:" + path;
+  }
+
+  function reload() {
+    bust = Date.now();
   }
 
   // --- header drag ---
@@ -88,6 +94,14 @@
             .catch((er) => showCopiedToast(false, String(er)))}
       >
         ⧉
+      </button>
+      <button
+        class="shrink-0 rounded px-1 text-xs text-slate-500 hover:text-slate-200"
+        title={$t("reloadContent")}
+        use:stopNative={["pointerdown"]}
+        on:mousedown={(e) => e.button === 0 && reload()}
+      >
+        ⟳
       </button>
       <a
         class="shrink-0 rounded px-1 text-xs text-slate-500 hover:text-slate-200"
