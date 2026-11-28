@@ -55,12 +55,13 @@
   $: barX = Math.round(clamp(winLeft, 8, vw - barW - 8));
   $: barY = Math.round(clamp(winBottom, headerBottom, vh - barH - 8));
 
-  /** Quick keys row 1. `1×` is an action (zoom reset), not a keypress. */
-  const KEYS_ROW1: { label: string; bytes?: string; action?: "resetZoom" }[] = [
+  /** Quick keys row 1. `1×` is an action (zoom reset), not a keypress.
+   *  `hold` = press-and-hold auto-repeat. */
+  const KEYS_ROW1: { label: string; bytes?: string; action?: "resetZoom"; hold?: boolean }[] = [
     { label: "Esc", bytes: "\x1b" },
     { label: "Tab", bytes: "\t" },
     { label: "1×", action: "resetZoom" },
-    { label: "⌫", bytes: "\x7f" },
+    { label: "⌫", bytes: "\x7f", hold: true },
   ];
 
   /** Arrow cluster in keyboard layout (inverted T): ↑ on top, ← ↓ → below. */
@@ -91,6 +92,27 @@
     if (any) clearMods();
   }
 
+  // --- press-and-hold auto-repeat (arrows + ⌫): the first keypress fires
+  // immediately, then after a short delay the key repeats at a fast cadence
+  // until release. Buttons pointer-capture so a drifting finger still ends
+  // the stream; the window-level pointerup below is the safety net.
+  let repTimer: ReturnType<typeof setTimeout> | null = null;
+  let repInterval: ReturnType<typeof setInterval> | null = null;
+
+  function stopRepeat() {
+    if (repTimer) clearTimeout(repTimer);
+    if (repInterval) clearInterval(repInterval);
+    repTimer = repInterval = null;
+  }
+
+  function pressRepeat(bytes: string) {
+    press(bytes);
+    stopRepeat();
+    repTimer = setTimeout(() => {
+      repInterval = setInterval(() => press(bytes), 150);
+    }, 350);
+  }
+
   function doScroll(up: boolean) {
     const prefix = $focusPrefix;
     const session = prefix ? getSession(prefix) : null;
@@ -108,7 +130,7 @@
     "h-8 min-w-8 shrink-0 touch-manipulation rounded-md bg-slate-800 px-2 text-sm text-slate-200 hover:bg-slate-700 active:bg-slate-600";
 </script>
 
-<svelte:window bind:innerWidth={vw} bind:innerHeight={vh} />
+<svelte:window bind:innerWidth={vw} bind:innerHeight={vh} on:pointerup={stopRepeat} on:pointercancel={stopRepeat} />
 
 {#if focusedRect && $appearance.keybar !== "hidden" && !$canvasOnly}
   <div
@@ -127,7 +149,12 @@
           <button
             class="{keyCls} px-0 text-center"
             style="grid-row:{a.row};grid-column:{a.col}"
-            on:pointerdown|preventDefault={() => press(a.bytes)}
+            on:pointerdown|preventDefault={(e) => {
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              pressRepeat(a.bytes);
+            }}
+            on:pointerup={stopRepeat}
+            on:pointercancel={stopRepeat}
           >
             {a.label}
           </button>
@@ -146,8 +173,20 @@
                 title={k.action === "resetZoom"
                   ? $t("resetZoomTitle", { zoom: $canvasZoom.toFixed(1) })
                   : undefined}
-                on:pointerdown|preventDefault={() =>
-                  k.action === "resetZoom" ? resetZoom() : press(k.bytes ?? "")}
+                on:pointerdown|preventDefault={(e) => {
+                  if (k.action === "resetZoom") {
+                    resetZoom();
+                    return;
+                  }
+                  if (k.hold) {
+                    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                    pressRepeat(k.bytes ?? "");
+                    return;
+                  }
+                  press(k.bytes ?? "");
+                }}
+                on:pointerup={k.hold ? stopRepeat : null}
+                on:pointercancel={k.hold ? stopRepeat : null}
               >
                 {k.label}
               </button>
