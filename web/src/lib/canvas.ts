@@ -226,30 +226,45 @@ export function getSession(prefix: string): TerminalSession | undefined {
 }
 
 /** Open a window for an instance (no-op if already open) and focus it. */
-/** Spiral origin for a new window: the pane at the viewport center (nearest
- *  center otherwise) — new panes appear near what is on screen. With no
- *  panes at all, the viewport-center world point itself.
- *  Screen → world: world = center + anchor/zoom (see fitFocused in
- *  Canvas.svelte). */
-function spiralOrigin(): { x: number; y: number } {
+/** The pane at the viewport center (containing the point, else nearest by
+ *  center) — the natural reference for actions that need "the pane on
+ *  screen": spiral placement of new windows, arrow-key focus when nothing
+ *  is focused yet. Screen → world: world = center + anchor/zoom (see
+ *  fitFocused in Canvas.svelte). */
+export function centerAnchorPane(): { prefix: string; rect: WindowRect } | null {
   const zt = get(zoomController);
-  if (!zt) return { x: 0, y: 0 };
+  if (!zt) return null;
   const z = zt.zoom || 1;
   const cx = zt.center[0] + ANCHOR_X / z;
   const cy = zt.center[1] + ANCHOR_Y / z;
-  let best: WindowRect | null = null;
+  let best: { prefix: string; rect: WindowRect } | null = null;
   let bestD = Infinity;
-  for (const r of get(windows).values()) {
+  for (const [prefix, r] of get(windows)) {
     if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
-      return { x: r.x, y: r.y };
+      return { prefix, rect: r };
     }
     const d = (r.x + r.w / 2 - cx) ** 2 + (r.y + r.h / 2 - cy) ** 2;
     if (d < bestD) {
       bestD = d;
-      best = r;
+      best = { prefix, rect: r };
     }
   }
-  return best ? { x: best.x, y: best.y } : { x: Math.round(cx), y: Math.round(cy) };
+  return best;
+}
+
+/** Spiral origin for a new window: the pane at the viewport center (nearest
+ *  center otherwise) — new panes appear near what is on screen. With no
+ *  panes at all, the viewport-center world point itself. */
+function spiralOrigin(): { x: number; y: number } {
+  const c = centerAnchorPane();
+  if (c) return { x: c.rect.x, y: c.rect.y };
+  const zt = get(zoomController);
+  if (!zt) return { x: 0, y: 0 };
+  const z = zt.zoom || 1;
+  return {
+    x: Math.round(zt.center[0] + ANCHOR_X / z),
+    y: Math.round(zt.center[1] + ANCHOR_Y / z),
+  };
 }
 
 export function openWindow(prefix: string) {

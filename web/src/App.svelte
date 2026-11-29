@@ -21,6 +21,7 @@
     filesOpen,
     filesDir,
     openImageWindow,
+    centerAnchorPane,
   } from "./lib/canvas";
   import { connection } from "./lib/connection";
   import { showToast } from "./lib/session";
@@ -170,22 +171,31 @@
       if (!dir) return;
       e.preventDefault();
       const wins = get(windows);
-      const cur = get(focusPrefix);
-      const c = cur ? wins.get(cur) : undefined;
-      if (!c) return;
-      const ccx = c.x + c.w / 2;
-      const ccy = c.y + c.h / 2;
+      let cur = get(focusPrefix);
+      let c = cur ? wins.get(cur) : undefined;
+      if (!c) {
+        // Nothing focused yet (fresh load, canvas just opened): anchor on the
+        // pane at the viewport center and focus it, so the first arrow press
+        // already works.
+        const anchor = centerAnchorPane();
+        if (!anchor) return;
+        cur = anchor.prefix;
+        c = anchor.rect;
+        focusPrefix.set(cur);
+      }
       let bestKey: string | null = null;
       let bestScore = Infinity;
       for (const [key, r] of wins) {
         if (key === cur) continue;
-        const rx = r.x + r.w / 2;
-        const ry = r.y + r.h / 2;
+        // primary = the gap between the facing EDGES along the direction of
+        // travel (candidate near edge − current far edge). Measuring from the
+        // candidate's center would penalize wide panes whose center is pushed
+        // far away, letting an overlapping pane "behind" the edge win.
         const primary =
-          dir === "left" ? ccx - (rx + r.w)
-          : dir === "right" ? rx - (c.x + c.w)
-          : dir === "up" ? ccy - (ry + r.h)
-          : ry - (c.y + c.h);
+          dir === "left" ? c.x - (r.x + r.w)
+          : dir === "right" ? r.x - (c.x + c.w)
+          : dir === "up" ? c.y - (r.y + r.h)
+          : r.y - (c.y + c.h);
         const perpGap = dir === "left" || dir === "right"
           ? Math.max(0, Math.max(c.y, r.y) - Math.min(c.y + c.h, r.y + r.h))
           : Math.max(0, Math.max(c.x, r.x) - Math.min(c.x + c.w, r.x + r.w));
