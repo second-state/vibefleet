@@ -19,7 +19,7 @@
   import { discovery } from "../lib/discovery";
 import { stopNative, nativePointerDown } from "../lib/actions";
   import { connection } from "../lib/connection";
-  import { appearance, resolveBgUrl } from "../lib/appearance";
+  import { appearance, resolveBgUrl, withAlpha } from "../lib/appearance";
   import { TERM_PRESETS } from "../lib/theme";
   import { t } from "../lib/i18n";
   import { statusColor } from "../lib/discovery";
@@ -324,6 +324,11 @@ import { stopNative, nativePointerDown } from "../lib/actions";
   $: termBgColor = (
     TERM_PRESETS[$appearance.theme] ?? TERM_PRESETS["tokyo-night"]
   ).theme.background;
+  // No background image: a flat color layer with the same job — paints the
+  // WHOLE container in theme background at the slider opacity, so the
+  // rounding gap the centered xterm canvas leaves at the edges can't show
+  // the canvas background through the pane.
+  $: paneTint = withAlpha(termBgColor, $appearance.termBgOpacity ?? 100);
 </script>
 
 {#if rect}
@@ -398,7 +403,8 @@ import { stopNative, nativePointerDown } from "../lib/actions";
       </button>
     </div>
 
-    <!-- Terminal (optional background image behind the transparent xterm) -->
+    <!-- Terminal (optional background image behind the transparent xterm;
+         without one, a flat tint covers the container for the same reason) -->
     <div class="relative min-h-0 flex-1">
       {#if $appearance.termBg}
         <div
@@ -410,8 +416,17 @@ import { stopNative, nativePointerDown } from "../lib/actions";
           style:background-image={`url("${resolveBgUrl($appearance.termBg)}")`}
           style:opacity={Math.min(100, Math.max(0, $appearance.termBgOpacity ?? 100)) / 100}
         ></div>
+      {:else}
+        <div
+          class="pointer-events-none absolute inset-0"
+          style:background={paneTint}
+        ></div>
       {/if}
-      <div bind:this={termEl} class="relative h-full w-full" on:wheel|capture={wheel}></div>
+      <div
+        bind:this={termEl}
+        class="relative flex h-full w-full items-center justify-center"
+        on:wheel|capture={wheel}
+      ></div>
     </div>
 
     {#if (status === "ended" || status === "error") && instance}

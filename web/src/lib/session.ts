@@ -15,7 +15,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
 import { get, writable, type Writable } from "svelte/store";
 import { TERM_FONT_FAMILY, TERM_FONT_SIZE, TERM_PRESETS } from "./theme";
-import { appearance, getAppearance, resolveBgUrl, withAlpha } from "./appearance";
+import { appearance, getAppearance, resolveBgUrl } from "./appearance";
 import { stickyMods, clearMods, applyModsToTyped } from "./mods";
 import { t } from "./i18n";
 
@@ -230,18 +230,17 @@ export class TerminalSession {
     this.#sendInput(data);
   }
 
-  /** Resolve the xterm theme from the appearance settings: the preset colors,
-   *  with a fully transparent background when a terminal background image is
-   *  set, or an alpha-faded background color when the opacity slider is below
-   *  100 (lets the canvas background show through the pane). */
+  /** Resolve the xterm theme from the appearance settings. When a terminal
+   *  background image is set, or the opacity slider is below 100, the xterm
+   *  background goes fully transparent: the pane color comes from a
+   *  full-container layer in TermWindow instead — same alpha everywhere, so
+   *  the FitAddon rounding gap at the bottom/right can't show through. */
   #resolvedTheme() {
     const a = getAppearance();
     const preset = TERM_PRESETS[a.theme] ?? TERM_PRESETS["tokyo-night"];
     const theme = { ...preset.theme };
-    if (a.termBg) {
+    if (a.termBg || (a.termBgOpacity ?? 100) < 100) {
       theme.background = "#00000000";
-    } else if ((a.termBgOpacity ?? 100) < 100) {
-      theme.background = withAlpha(theme.background ?? "#1a1b26", a.termBgOpacity ?? 100);
     }
     return theme;
   }
