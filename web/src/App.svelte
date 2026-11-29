@@ -66,6 +66,21 @@
         toggleCanvasMode();
         return;
       }
+      // Enter with a disconnected focused pane → reconnect it (same as the
+      // ⟳ button / the click-to-reconnect mask). Normal mode only; in canvas
+      // mode Enter keeps its "leave canvas mode" meaning.
+      if (e.key === "Enter" && !get(canvasOnly)) {
+        const prefix = get(focusPrefix);
+        const s = prefix ? getSession(prefix) : null;
+        if (s) {
+          const st = get(s.status);
+          if (st === "ended" || st === "error") {
+            e.preventDefault();
+            s.reopen();
+            return;
+          }
+        }
+      }
       if (!get(canvasOnly)) return;
       // Enter in canvas mode → back to normal (terminals operable again).
       if (e.key === "Enter" && !get(drawerKbd)) {
