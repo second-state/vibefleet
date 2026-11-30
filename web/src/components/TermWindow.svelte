@@ -332,8 +332,12 @@ import { stopNative, nativePointerDown } from "../lib/actions";
 </script>
 
 {#if rect}
+  <!-- overflow-clip (not hidden): a hidden box is still programmatically
+       scrollable, and Chrome's scroll-into-view (IME caret at the right
+       edge) was scrolling it, shoving every child left by ~2 columns.
+       clip boxes cannot scroll at all, so the offset can't happen. -->
   <div
-    class="absolute flex flex-col overflow-hidden rounded-lg border shadow-2xl {focused
+    class="absolute flex flex-col overflow-clip rounded-lg border shadow-2xl {focused
       ? 'border-slate-500'
       : 'border-slate-800 opacity-90'}"
     class:pointer-events-none={$canvasOnly}
