@@ -19,6 +19,13 @@
     return "md:" + path;
   }
 
+  /** Focused pane: the wheel scrolls the markdown (the event must not reach
+   *  the canvas gesture layer, which would pan instead). Unfocused panes and
+   *  canvas mode leave the wheel to the canvas, as before. */
+  function onWheel(e: WheelEvent) {
+    if (focused && !$canvasOnly) e.stopPropagation();
+  }
+
   let bodyEl: HTMLElement;
   let loaded = false;
   let error = "";
@@ -137,6 +144,7 @@
     style:height="{rect.h}px"
     use:nativePointerDown={() => focusPrefix.set(key())}
     use:stopNative={["dblclick"]}
+    on:wheel={onWheel}
     role="presentation"
     data-window="1"
   >
