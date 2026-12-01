@@ -16,6 +16,7 @@
     IMAGE_KEY_PREFIX,
     MD_KEY_PREFIX,
     VIDEO_KEY_PREFIX,
+    AUDIO_KEY_PREFIX,
     CAST_KEY_PREFIX,
     blobImages,
   } from "../lib/canvas";
@@ -26,6 +27,7 @@
   import ImageWindow from "./ImageWindow.svelte";
   import MdWindow from "./MdWindow.svelte";
   import VideoWindow from "./VideoWindow.svelte";
+  import AudioWindow from "./AudioWindow.svelte";
   import CastWindow from "./CastWindow.svelte";
 
   const connState = connection.state;
@@ -224,6 +226,8 @@
         <MdWindow path={key.slice(MD_KEY_PREFIX.length)} {zoom} />
       {:else if key.startsWith(VIDEO_KEY_PREFIX)}
         <VideoWindow path={key.slice(VIDEO_KEY_PREFIX.length)} {zoom} />
+      {:else if key.startsWith(AUDIO_KEY_PREFIX)}
+        <AudioWindow path={key.slice(AUDIO_KEY_PREFIX.length)} {zoom} />
       {:else if key.startsWith(CAST_KEY_PREFIX)}
         <CastWindow path={key.slice(CAST_KEY_PREFIX.length)} {zoom} />
       {:else}
