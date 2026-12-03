@@ -9,7 +9,7 @@
   import { nativePointerDown, stopNative } from "../lib/actions";
   import { connection } from "../lib/connection";
   import { t } from "../lib/i18n";
-  import { appearance } from "../lib/appearance";
+  import { appearance, setAppearance } from "../lib/appearance";
   import { copyTextToClipboard, showCopiedToast } from "../lib/session";
 
   export let path: string; // full file path (without the "video:" key prefix)
@@ -94,6 +94,16 @@
             .catch((er) => showCopiedToast(false, String(er)))}
       >
         ⧉
+      </button>
+      <!-- Same as the image window: this video becomes the canvas background
+           (muted loop; see the Canvas background layer). -->
+      <button
+        class="shrink-0 rounded px-1 text-[10px] text-slate-500 hover:bg-slate-700 hover:text-slate-200"
+        title={$t("setCanvasBg")}
+        use:stopNative={["pointerdown"]}
+        on:mousedown={(e) => e.button === 0 && setAppearance({ canvasBg: path })}
+      >
+        {$t("canvasBtn")}
       </button>
       <button
         class="shrink-0 rounded px-1 text-xs text-slate-500 hover:text-slate-200"

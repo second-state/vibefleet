@@ -32,6 +32,14 @@
 
   const connState = connection.state;
 
+  // Video file → the canvas background becomes a muted looping <video>
+  // (see the layer below); anything else stays a static image.
+  const VIDEO_BG_EXT = /\.(mp4|m4v|webm|mov|mkv|ogv|avi)$/i;
+  $: bgVideo = VIDEO_BG_EXT.test($appearance.canvasBg);
+  $: bgUrl =
+    resolveBgUrl($appearance.canvasBg) +
+    (bgVideo && !/^https?:\/\//i.test($appearance.canvasBg) ? "&inline=1" : "");
+
   // The window-world anchor: children live at world coords, the anchor sits
   // near the viewport center so world (0,0) appears centerish at zoom 1.
   const anchorLeftCss = `calc(50vw - ${ANCHOR_X}px)`;
@@ -187,13 +195,25 @@
   role="presentation"
   on:dblclick={fitFocused}
 >
-  <!-- Canvas background image (behind everything, dimmed by the
-       appearance.canvasBgDim slider for contrast). -->
+  <!-- Canvas background image/video (behind everything, dimmed by the
+       appearance.canvasBgDim slider for contrast). A video background plays
+       muted on loop; gateway paths need inline=1 — a <video src> refuses a
+       Content-Disposition: attachment response (CSS background images
+       don't care). -->
   {#if $appearance.canvasBg}
-    <div
-      class="pointer-events-none absolute inset-0 bg-cover bg-center"
-      style:background-image={`url("${resolveBgUrl($appearance.canvasBg)}")`}
-    ></div>
+    {#if bgVideo}
+      <!-- svelte-ignore a11y_media_has_caption -->
+      <video
+        class="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        src={bgUrl}
+        autoplay muted loop playsinline
+      ></video>
+    {:else}
+      <div
+        class="pointer-events-none absolute inset-0 bg-cover bg-center"
+        style:background-image={`url("${resolveBgUrl($appearance.canvasBg)}")`}
+      ></div>
+    {/if}
     <div
       class="pointer-events-none absolute inset-0 bg-black"
       style:opacity={Math.min(100, Math.max(0, $appearance.canvasBgDim ?? 55)) / 100}
