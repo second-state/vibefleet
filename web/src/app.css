@@ -150,3 +150,19 @@ body {
 [data-window] {
   animation: pane-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
+
+/* Splash "Enter" button: a slow breathing pulse. Animates the standalone
+   `scale` property so it composes with the Tailwind -translate-1/2
+   centering instead of fighting it. */
+@keyframes splash-breathe {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.05;
+  }
+}
+.splash-enter {
+  animation: splash-breathe 2.2s ease-in-out infinite;
+}
