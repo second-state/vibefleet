@@ -132,7 +132,10 @@
       </button>
     </div>
 
-    <div class="min-h-0 flex-1 bg-black">
+    <!-- No black backing: the video paints itself, and letterbox / pre-load
+         gaps show the canvas instead — transparent WebM overlays (VP9
+         BlockAdditional alpha) see the canvas through the pane too. -->
+    <div class="min-h-0 flex-1">
       <!-- svelte-ignore a11y_media_has_caption -->
       <video controls autoplay class="h-full w-full" src={url}></video>
     </div>
