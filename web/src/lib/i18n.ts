@@ -145,6 +145,7 @@ const zh = {
   setTermBg: "设为终端背景",
   canvasBtn: "画布",
   termBtn: "终端",
+  moreActions: "更多操作",
   closeWin: "关闭窗口",
   reloadContent: "重新加载内容",
 };
@@ -270,6 +271,7 @@ const en: Record<MsgKey, string> = {
   setTermBg: "Set as terminal background",
   canvasBtn: "Canvas",
   termBtn: "Term",
+  moreActions: "More actions",
   closeWin: "Close window",
   reloadContent: "Reload content",
 };

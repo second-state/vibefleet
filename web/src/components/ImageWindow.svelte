@@ -11,6 +11,7 @@
   import { setAppearance, appearance } from "../lib/appearance";
   import { t } from "../lib/i18n";
   import { copyTextToClipboard, showCopiedToast } from "../lib/session";
+  import { onDestroy } from "svelte";
 
   export let path: string; // full file path (without the "img:" key prefix)
   export let zoom = 1;
@@ -36,6 +37,47 @@
   function reload() {
     if (!blob) bust = Date.now();
   }
+
+  // --- ☰ menu (set as canvas/term bg, reload) ---
+  let bgMenu: { x: number; y: number } | null = null;
+  /** Render the menu at body level: fixed positioning inside the transformed
+   *  world container would be scaled/offset away from the cursor. */
+  function portalToBody(node: HTMLElement) {
+    document.body.appendChild(node);
+  }
+  function toggleBgMenu(e: MouseEvent) {
+    if (e.button !== 0) return;
+    if (bgMenu) {
+      closeBgMenu();
+      return;
+    }
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    bgMenu = {
+      x: Math.max(8, Math.min(r.right - 150, window.innerWidth - 170)),
+      y: r.bottom + 6,
+    };
+    // Defer the outside-close listeners: the opening click is still
+    // propagating and would close the menu right away otherwise.
+    setTimeout(() => {
+      document.addEventListener("mousedown", closeBgMenuOnOutside, true);
+      document.addEventListener("keydown", closeBgMenuOnEsc, true);
+    }, 0);
+  }
+  function closeBgMenuOnOutside(e: MouseEvent) {
+    const t = e.target as HTMLElement;
+    // The hamburger button carries data-bg-menu too, so its toggle press
+    // isn't eaten by this handler.
+    if (!t.closest("[data-bg-menu]")) closeBgMenu();
+  }
+  function closeBgMenuOnEsc(e: KeyboardEvent) {
+    if (e.key === "Escape") closeBgMenu();
+  }
+  function closeBgMenu() {
+    bgMenu = null;
+    document.removeEventListener("mousedown", closeBgMenuOnOutside, true);
+    document.removeEventListener("keydown", closeBgMenuOnEsc, true);
+  }
+  onDestroy(closeBgMenu);
 
   let loaded = false;
   let natural = { w: 0, h: 0 };
@@ -105,30 +147,13 @@
       </button>
       {#if !blob}
         <button
-          class="shrink-0 rounded px-1 text-[10px] text-slate-500 hover:bg-slate-700 hover:text-slate-200"
-          title={$t("setCanvasBg")}
-          use:stopNative={["pointerdown"]}
-          on:mousedown={(e) => e.button === 0 && setAppearance({ canvasBg: path })}
-        >
-          {$t("canvasBtn")}
-        </button>
-        <button
-          class="shrink-0 rounded px-1 text-[10px] text-slate-500 hover:bg-slate-700 hover:text-slate-200"
-          title={$t("setTermBg")}
-          use:stopNative={["pointerdown"]}
-          on:mousedown={(e) => e.button === 0 && setAppearance({ termBg: path })}
-        >
-          {$t("termBtn")}
-        </button>
-      {/if}
-      {#if !blob}
-        <button
+          data-bg-menu
           class="shrink-0 rounded px-1 text-xs text-slate-500 hover:text-slate-200"
-          title={$t("reloadContent")}
+          title={$t("moreActions")}
           use:stopNative={["pointerdown"]}
-          on:mousedown={(e) => e.button === 0 && reload()}
+          on:mousedown={toggleBgMenu}
         >
-          ⟳
+          ☰
         </button>
       {/if}
       {#if loaded && natural.w > 0}
@@ -165,5 +190,43 @@
         bind:naturalHeight={natural.h}
       />
     </div>
+  </div>
+{/if}
+
+{#if bgMenu}
+  <div
+    data-bg-menu
+    use:portalToBody
+    class="fixed z-[60] min-w-[160px] overflow-hidden rounded-md border border-slate-700 bg-[#1f2233] py-1 shadow-2xl"
+    style:left="{bgMenu.x}px"
+    style:top="{bgMenu.y}px"
+  >
+    <button
+      class="block w-full px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-700"
+      on:mousedown|preventDefault={() => {
+        closeBgMenu();
+        setAppearance({ canvasBg: path });
+      }}
+    >
+      {$t("setCanvasBg")}
+    </button>
+    <button
+      class="block w-full px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-700"
+      on:mousedown|preventDefault={() => {
+        closeBgMenu();
+        setAppearance({ termBg: path });
+      }}
+    >
+      {$t("setTermBg")}
+    </button>
+    <button
+      class="block w-full px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-700"
+      on:mousedown|preventDefault={() => {
+        closeBgMenu();
+        reload();
+      }}
+    >
+      {$t("reloadContent")}
+    </button>
   </div>
 {/if}
