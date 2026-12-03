@@ -196,6 +196,15 @@
       class="block w-full px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-700"
       on:mousedown|preventDefault={() => {
         closeBgMenu();
+        setAppearance({ splash: path });
+      }}
+    >
+      {$t("setSplash")}
+    </button>
+    <button
+      class="block w-full px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-700"
+      on:mousedown|preventDefault={() => {
+        closeBgMenu();
         reload();
       }}
     >

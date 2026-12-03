@@ -291,6 +291,16 @@
               {/each}
             </div>
           </div>
+          <!-- splash animation: video/image played once on page load -->
+          <label class="mb-1.5 block text-xs text-slate-400">
+            <div class="mb-1">{$t("splashLabel")}</div>
+            <input
+              class="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100 outline-none focus:border-blue-500"
+              placeholder={$t("bgPlaceholder")}
+              bind:value={$appearance.splash}
+              spellcheck="false"
+            />
+          </label>
           <label class="block text-xs text-slate-400">
             <div class="mb-1">{$t("terminalBgLabel")}</div>
             <input

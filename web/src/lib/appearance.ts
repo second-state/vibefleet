@@ -26,6 +26,9 @@ export type Appearance = {
   keybar: "float" | "top" | "hidden";
   /** Window chrome style: classic / glass / cyber. */
   chrome: "classic" | "glass" | "cyber";
+  /** Splash animation on page load: video/image file path or http(s) URL.
+   *  Empty = none. Changing it takes effect on the next reload. */
+  splash: string;
 };
 
 const DEFAULTS: Appearance = {
@@ -37,6 +40,7 @@ const DEFAULTS: Appearance = {
   termBgOpacity: 100,
   keybar: "float",
   chrome: "classic",
+  splash: "",
 };
 const KEY = "vibefleet.appearance";
 

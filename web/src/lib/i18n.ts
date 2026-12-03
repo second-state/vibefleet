@@ -56,6 +56,8 @@ const zh = {
   gridNone: "隐藏",
   terminalBgLabel: "终端背景",
   bgPlaceholder: "文件路径或图片 URL(留空 = 无)",
+  splashLabel: "开屏动画(视频/图片,每次加载播放一次)",
+  tapToSkip: "点按跳过",
   bgOpacity: "界面透明度(透出画布背景)",
   keybarLabel: "辅助键",
   keybarFloat: "悬浮",
@@ -146,6 +148,7 @@ const zh = {
   canvasBtn: "画布",
   termBtn: "终端",
   moreActions: "更多操作",
+  setSplash: "设为开屏动画",
   closeWin: "关闭窗口",
   reloadContent: "重新加载内容",
 };
@@ -181,6 +184,8 @@ const en: Record<MsgKey, string> = {
   gridNone: "Hidden",
   terminalBgLabel: "Terminal background",
   bgPlaceholder: "File path or image URL (empty = none)",
+  splashLabel: "Splash animation (video/image, plays once per load)",
+  tapToSkip: "Tap to skip",
   bgOpacity: "UI opacity (shows canvas behind)",
   keybarLabel: "Keybar",
   keybarFloat: "Float",
@@ -272,6 +277,7 @@ const en: Record<MsgKey, string> = {
   canvasBtn: "Canvas",
   termBtn: "Term",
   moreActions: "More actions",
+  setSplash: "Set as splash animation",
   closeWin: "Close window",
   reloadContent: "Reload content",
 };

@@ -64,8 +64,9 @@ try {
 /** The focused window's prefix, or null. */
 export const focusPrefix: Writable<string | null> = writable(null);
 
-/** Whether the session drawer panel is visible. */
-export const drawerOpen: Writable<boolean> = writable(true);
+/** Whether the session drawer panel is visible. Starts closed: the boot
+    choreography reveals the canvas first (open it with `e` / the header). */
+export const drawerOpen: Writable<boolean> = writable(false);
 
 /** Whether the file browser panel is visible. */
 export const filesOpen: Writable<boolean> = writable(false);
@@ -83,6 +84,11 @@ export const filesRows: Writable<string[]> = writable([]);
 /** Canvas-only mode: windows become pointer-transparent, so every click /
  *  touch reaches the canvas for panning & zooming (a "hand tool"). */
 export const canvasOnly: Writable<boolean> = writable(false);
+
+/** Flips true once the splash animation (if any) has fully cleared. The
+ *  entrance choreography waits for it: header slides down first, then the
+ *  restored panes pop in one by one (see Canvas.svelte / App.svelte). */
+export const splashDone: Writable<boolean> = writable(false);
 
 /** Long-press on a term pane while in canvas mode → open that window's
  *  context menu (mobile has no right-click, and the pane is click-through

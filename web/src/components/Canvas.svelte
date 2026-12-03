@@ -19,6 +19,7 @@
     AUDIO_KEY_PREFIX,
     CAST_KEY_PREFIX,
     blobImages,
+    splashDone,
   } from "../lib/canvas";
   import { connection } from "../lib/connection";
   import { appearance, resolveBgUrl } from "../lib/appearance";
@@ -50,6 +51,28 @@
   let touchZoom: TouchZoom;
   let center: number[] = [0, 0];
   let zoom = INITIAL_ZOOM;
+
+  // Entrance choreography: panes stay hidden until the splash clears, then
+  // the restored ones mount one by one (each [data-window] pops via CSS on
+  // insert). Windows opened after the boot reveal immediately.
+  let shown: string[] = [];
+  let bootRevealed = false;
+  $: revealPanes($splashDone, $orderedPrefixes);
+  function revealPanes(done: boolean, keys: string[]) {
+    if (!done) {
+      shown = [];
+      bootRevealed = false;
+      return;
+    }
+    if (!bootRevealed) {
+      bootRevealed = true;
+      keys.forEach((k, i) => setTimeout(() => (shown = [...shown, k]), 200 + i * 110));
+      return;
+    }
+    for (const k of keys) {
+      if (!shown.includes(k)) shown = [...shown, k];
+    }
+  }
 
   /** CSS for the grid backdrop tile: all styles share the 64px world grid,
    *  offset by the pan so tiles stay glued to world coordinates. */
@@ -237,7 +260,7 @@
     style:transform-origin={originCss}
     style:transform="scale({zoom}) translate3d({-center[0]}px, {-center[1]}px, 0)"
   >
-    {#each $orderedPrefixes as key (key)}
+    {#each shown as key (key)}
       {#if key.startsWith(IMAGE_KEY_PREFIX)}
         <ImageWindow path={key.slice(IMAGE_KEY_PREFIX.length)} {zoom} />
       {:else if key.startsWith("blob:")}

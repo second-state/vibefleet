@@ -1,11 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { get } from "svelte/store";
+  import { fly } from "svelte/transition";
+  import { cubicOut } from "svelte/easing";
   import ConnectBar from "./components/ConnectBar.svelte";
   import Canvas from "./components/Canvas.svelte";
   import SessionDrawer from "./components/SessionDrawer.svelte";
   import FileDrawer from "./components/FileDrawer.svelte";
   import Keybar from "./components/Keybar.svelte";
+  import Splash from "./components/Splash.svelte";
   import {
     canvasOnly,
     windows,
@@ -22,6 +25,7 @@
     filesDir,
     openImageWindow,
     centerAnchorPane,
+    splashDone,
   } from "./lib/canvas";
   import { connection } from "./lib/connection";
   import { showToast } from "./lib/session";
@@ -310,7 +314,17 @@
          canvas never scales it). -->
     <Keybar />
   </div>
-  <div class="absolute inset-x-0 top-0 z-30" style:padding-top="env(safe-area-inset-top)">
-    <ConnectBar />
-  </div>
+  <!-- Header slides down once the splash has cleared (or right away when
+       no splash is set) — the canvas shows before it by design. -->
+  {#if $splashDone}
+    <div
+      class="absolute inset-x-0 top-0 z-30"
+      style:padding-top="env(safe-area-inset-top)"
+      transition:fly={{ y: -64, duration: 450, delay: 80, easing: cubicOut }}
+    >
+      <ConnectBar />
+    </div>
+  {/if}
+  <!-- Splash animation over everything while it plays (once per load) -->
+  <Splash />
 </div>

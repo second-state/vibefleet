@@ -136,3 +136,17 @@ body {
     #16161e !important;
   border-color: rgba(34, 211, 238, 0.45) !important;
 }
+
+/* Pane entrance: pops when its DOM node is inserted — the boot stagger
+   (Canvas.svelte reveals saved panes one by one) and newly opened windows
+   alike. Keyed-each moves don't recreate nodes, so reordering/focusing
+   never replays it. */
+@keyframes pane-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(10px);
+  }
+}
+[data-window] {
+  animation: pane-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
