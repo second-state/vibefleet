@@ -26,6 +26,7 @@
     openImageWindow,
     centerAnchorPane,
     splashDone,
+    settingsOpen,
   } from "./lib/canvas";
   import { connection } from "./lib/connection";
   import { showToast } from "./lib/session";
@@ -87,6 +88,18 @@
         }
       }
       if (!get(canvasOnly)) return;
+      // Typing in a field (menu inputs, gateway URL) must never trigger the
+      // single-letter shortcuts — a path like ".mp4" contains an m.
+      const tgt = e.target as HTMLElement | null;
+      if (
+        tgt &&
+        (tgt.tagName === "INPUT" ||
+          tgt.tagName === "TEXTAREA" ||
+          tgt.tagName === "SELECT" ||
+          tgt.isContentEditable)
+      ) {
+        return;
+      }
       // Enter in canvas mode → back to normal (terminals operable again).
       if (e.key === "Enter" && !get(drawerKbd)) {
         e.preventDefault();
@@ -124,6 +137,12 @@
           drawerKbd.set(false);
           drawerOpen.set(false); // drawers are mutually exclusive
         }
+        return;
+      }
+      // m → settings menu toggle (opens in its remembered form).
+      if (e.key === "m" || e.key === "M") {
+        e.preventDefault();
+        settingsOpen.update((v) => !v);
         return;
       }
       // files drawer keyboard mode: Escape exits focus mode (drawer stays).

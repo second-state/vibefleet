@@ -221,7 +221,13 @@ export class TerminalSession {
       this.cols = cols;
       this.rows = rows;
       this.size.set({ cols, rows });
-      this.ws?.send(JSON.stringify({ cols, rows }));
+      // The handshake can still be CONNECTING when this fires (boot staggers
+      // mount panes fast) — sending then throws InvalidStateError inside a
+      // render flush and kills every queued update. onopen re-fits anyway,
+      // so an early sync can safely be skipped.
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({ cols, rows }));
+      }
     }, SYNC_DEBOUNCE_MS);
   }
 

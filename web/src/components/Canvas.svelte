@@ -57,6 +57,13 @@
   // insert). Windows opened after the boot reveal immediately.
   let shown: string[] = [];
   let bootRevealed = false;
+  /** Append without ever duplicating a key — the stagger timers can race
+   *  the immediate path (clicking a pane reorders $orderedPrefixes), and a
+   *  duplicate key throws each_key_duplicate, poisoning the whole render
+   *  flush (every queued UI update, menu closes included). */
+  function reveal(key: string) {
+    if (!shown.includes(key)) shown = [...shown, key];
+  }
   $: revealPanes($splashDone, $orderedPrefixes);
   function revealPanes(done: boolean, keys: string[]) {
     if (!done) {
@@ -66,12 +73,10 @@
     }
     if (!bootRevealed) {
       bootRevealed = true;
-      keys.forEach((k, i) => setTimeout(() => (shown = [...shown, k]), 200 + i * 110));
+      keys.forEach((k, i) => setTimeout(() => reveal(k), 200 + i * 110));
       return;
     }
-    for (const k of keys) {
-      if (!shown.includes(k)) shown = [...shown, k];
-    }
+    keys.forEach(reveal);
   }
 
   /** CSS for the grid backdrop tile: all styles share the 64px world grid,

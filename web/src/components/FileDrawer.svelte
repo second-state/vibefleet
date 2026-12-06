@@ -4,7 +4,7 @@
   import { get } from "svelte/store";
   import { tick } from "svelte";
   import { t } from "../lib/i18n";
-  import { appearance, surfaceStyle } from "../lib/appearance";
+  import { appearance, surfaceStyle, setAppearance } from "../lib/appearance";
 
   type Entry = {
     name: string;
@@ -312,8 +312,19 @@
 </script>
 
 {#if $filesOpen}
+  {#if $appearance.filesCentered}
+    <!-- dim backdrop: click it to close the centered drawer -->
+    <div
+      class="fixed inset-0 z-[60] bg-black/50"
+      role="presentation"
+      on:mousedown={() => filesOpen.set(false)}
+    ></div>
+  {/if}
   <div
-    class="absolute bottom-2 right-2 top-14 z-10 flex w-80 max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900/95 shadow-2xl backdrop-blur"
+    class="flex flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900/95 shadow-2xl backdrop-blur {$appearance
+      .filesCentered
+      ? 'fixed left-1/2 top-1/2 z-[70] max-h-[82vh] w-[min(92vw,32rem)] -translate-x-1/2 -translate-y-1/2'
+      : 'absolute bottom-2 right-2 top-14 z-10 w-80 max-w-[calc(100vw-1rem)]'}"
     style={surfaceStyle($appearance.chrome, $appearance.termBgOpacity ?? 100)}
   >
     <div class="flex items-center justify-between border-b border-slate-800 px-3 py-2">
@@ -332,6 +343,27 @@
           on:click={() => load(path)}
         >
           ⟳
+        </button>
+        <button
+          class="flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+          title={$t($appearance.filesCentered ? "dockMenu" : "centerMenu")}
+          on:click={() => setAppearance({ filesCentered: !$appearance.filesCentered })}
+        >
+          {#if $appearance.filesCentered}
+            <svg
+              width="13" height="13" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            >
+              <path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M9 21H5a2 2 0 0 1-2-2v-4M15 21h4a2 2 0 0 0 2-2v-4" />
+            </svg>
+          {:else}
+            <svg
+              width="13" height="13" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            >
+              <path d="M15 3h6v6M21 3l-9 9M9 21H3v-6M3 21l9-9" />
+            </svg>
+          {/if}
         </button>
       </div>
     </div>

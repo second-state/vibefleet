@@ -29,6 +29,13 @@ export type Appearance = {
   /** Splash animation on page load: video/image file path or http(s) URL.
    *  Empty = none. Changing it takes effect on the next reload. */
   splash: string;
+  /** Settings menu presentation: true = centered game-style modal, false =
+   *  the small dropdown under the hamburger. Remembered across reloads. */
+  menuCentered: boolean;
+  /** Sessions drawer: centered game-style modal vs the docked side panel. */
+  sessionsCentered: boolean;
+  /** Files drawer: centered game-style modal vs the docked side panel. */
+  filesCentered: boolean;
 };
 
 const DEFAULTS: Appearance = {
@@ -41,6 +48,9 @@ const DEFAULTS: Appearance = {
   keybar: "float",
   chrome: "classic",
   splash: "",
+  menuCentered: false,
+  sessionsCentered: false,
+  filesCentered: false,
 };
 const KEY = "vibefleet.appearance";
 

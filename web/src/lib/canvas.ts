@@ -90,6 +90,10 @@ export const canvasOnly: Writable<boolean> = writable(false);
  *  restored panes pop in one by one (see Canvas.svelte / App.svelte). */
 export const splashDone: Writable<boolean> = writable(false);
 
+/** Settings menu (hamburger panel) open state — lives here so the global
+ *  Ctrl+M handler (App.svelte) can toggle it; ConnectBar renders from it. */
+export const settingsOpen: Writable<boolean> = writable(false);
+
 /** Long-press on a term pane while in canvas mode → open that window's
  *  context menu (mobile has no right-click, and the pane is click-through
  *  in this mode, so the canvas layer detects the press and requests it). */

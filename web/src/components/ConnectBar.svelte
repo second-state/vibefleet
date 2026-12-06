@@ -6,10 +6,11 @@
     validateGatewayUrl,
     mixedContentWarning,
   } from "../lib/connection";
-  import { drawerOpen, filesOpen, canvasOnly } from "../lib/canvas";
-  import { appearance, resolveBgUrl, type Appearance } from "../lib/appearance";
+  import { drawerOpen, filesOpen, canvasOnly, settingsOpen } from "../lib/canvas";
+  import { appearance, resolveBgUrl, setAppearance, type Appearance } from "../lib/appearance";
   import { TERM_PRESETS } from "../lib/theme";
   import { t, lang, type Lang } from "../lib/i18n";
+  import { get } from "svelte/store";
   import { surfaceStyle } from "../lib/appearance";
 
   const GRID_MODES: {
@@ -43,23 +44,41 @@
   ];
 
   let url = "";
-  let showSettings = false;
+  /** Centered game-style presentation of the same panel (the ⤢ toggle).
+   *  Remembered in appearance: closing the menu keeps the chosen form. */
+  $: centered = $appearance.menuCentered;
   let headerEl: HTMLElement;
 
   const connState = connection.state;
   const connError = connection.error;
 
+  function closePanel() {
+    settingsOpen.set(false);
+  }
+
   onMount(() => {
     url = loadGatewayUrl();
     if (url) doConnect();
 
-    // Click anywhere outside the header closes the settings panel.
+    // Click anywhere outside the header closes the settings panel. The
+    // centered variant portals to body, so it checks its own marker too.
     const onDocClick = (e: MouseEvent) => {
-      if (!showSettings) return;
-      if (headerEl && !headerEl.contains(e.target as Node)) showSettings = false;
+      if (!get(settingsOpen)) return;
+      const t = e.target as HTMLElement;
+      if (headerEl && headerEl.contains(t)) return;
+      if (t.closest?.("[data-settings-panel]")) return;
+      closePanel();
+    };
+    // Escape closes the centered menu (game-style).
+    const onDocKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && centered) closePanel();
     };
     document.addEventListener("click", onDocClick, true);
-    return () => document.removeEventListener("click", onDocClick, true);
+    document.addEventListener("keydown", onDocKey);
+    return () => {
+      document.removeEventListener("click", onDocClick, true);
+      document.removeEventListener("keydown", onDocKey);
+    };
   });
 
   $: state = $connState;
@@ -104,92 +123,13 @@
   function fieldKeydown(e: KeyboardEvent) {
     if (e.key === "Enter") {
       e.preventDefault();
-      showSettings = false;
+      closePanel();
       doConnect();
     }
   }
 </script>
 
-<header
-  class="relative z-30 flex items-center gap-2 border-b border-slate-800 px-3 py-2"
-  bind:this={headerEl}
-  style={headerStyle}
->
-  <!-- Hamburger menu: toggles the settings panel. -->
-  <button
-    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800 {showSettings
-      ? 'bg-slate-800'
-      : ''}"
-    title={$t("menu")}
-    on:click={() => (showSettings = !showSettings)}
-  >
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-    >
-      <path d="M3 6h18M3 12h18M3 18h18" />
-    </svg>
-  </button>
-
-  <button
-    class="ml-1 rounded-md px-2 py-0.5 text-xs font-medium {badgeCls[state]}"
-    on:click={() => (showSettings = !showSettings)}
-    title="{$t("badgeTitle", { state: $t(badgeKey[state]) })} · {url}"
-  >
-    {$t(badgeKey[state])}
-  </button>
-
-  <div class="ml-auto flex items-center gap-2">
-    <button
-      class="flex items-center justify-center rounded-md {$canvasOnly
-        ? 'bg-blue-600'
-        : 'bg-slate-800'} h-[22px] w-8 text-slate-200 hover:bg-slate-700"
-      class:ring-1={$canvasOnly}
-      class:ring-blue-300={$canvasOnly}
-      title={$t("canvasMode")}
-      on:click={() => canvasOnly.update((v) => !v)}
-    >
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 1.5 14.6 9.4 22.5 12 14.6 14.6 12 22.5 9.4 14.6 1.5 12 9.4 9.4 Z" />
-      </svg>
-    </button>
-    <button
-      class="rounded-md {$filesOpen
-        ? 'bg-blue-600'
-        : 'bg-slate-800'} px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
-      on:click={() => {
-        filesOpen.update((v) => !v);
-        drawerOpen.set(false);
-        showSettings = false;
-      }}
-    >
-      {$canvasOnly ? $t("files") + "(f)" : $t("files")}
-    </button>
-    <button
-      class="rounded-md {$drawerOpen
-        ? 'bg-blue-600'
-        : 'bg-slate-800'} px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
-      on:click={() => {
-        drawerOpen.update((v) => !v);
-        filesOpen.set(false);
-        showSettings = false;
-      }}
-    >
-      {$canvasOnly ? $t("sessions") + "(e)" : $t("sessions")}
-    </button>
-  </div>
-
-  {#if showSettings}
-    <div
-      class="absolute left-2 top-full mt-1 w-[calc(100vw-1rem)] max-w-md rounded-lg border border-slate-700 bg-[#1a1b26] p-3 shadow-xl"
-      data-chrome={$appearance.chrome}
-      data-surface="panel"
-    >
+  {#snippet panelBody()}
       <div class="flex flex-col gap-2">
         <label class="flex flex-col gap-1 text-xs text-slate-400">
           {$t("gatewayUrl")}
@@ -215,7 +155,7 @@
           <button
             class="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-500"
             on:click={() => {
-              showSettings = false;
+              closePanel();
               doConnect();
             }}
           >
@@ -384,6 +324,138 @@
           </p>
         </div>
       </div>
+  {/snippet}
+
+<header
+  class="relative z-30 flex items-center gap-2 border-b border-slate-800 px-3 py-2"
+  bind:this={headerEl}
+  style={headerStyle}
+>
+  <!-- Hamburger menu: toggles the settings panel. Shows (m) in canvas mode
+       — the keyboard shortcut for it — same convention as 文件(f)/会话(e). -->
+  <button
+    class="flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-md px-2 text-slate-300 hover:bg-slate-800 {$settingsOpen
+      ? 'bg-slate-800'
+      : ''}"
+    title={$t("menu")}
+    on:click={() => ($settingsOpen ? closePanel() : ($settingsOpen = true))}
+  >
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+    >
+      <path d="M3 6h18M3 12h18M3 18h18" />
+    </svg>
+    {#if $canvasOnly}<span class="text-xs">(M)</span>{/if}
+  </button>
+
+  <button
+    class="ml-1 rounded-md px-2 py-0.5 text-xs font-medium {badgeCls[state]}"
+    on:click={() => ($settingsOpen ? closePanel() : ($settingsOpen = true))}
+    title="{$t("badgeTitle", { state: $t(badgeKey[state]) })} · {url}"
+  >
+    {$t(badgeKey[state])}
+  </button>
+
+  <div class="ml-auto flex items-center gap-2">
+    <button
+      class="flex items-center justify-center rounded-md {$canvasOnly
+        ? 'bg-blue-600'
+        : 'bg-slate-800'} h-[22px] w-8 text-slate-200 hover:bg-slate-700"
+      class:ring-1={$canvasOnly}
+      class:ring-blue-300={$canvasOnly}
+      title={$t("canvasMode")}
+      on:click={() => canvasOnly.update((v) => !v)}
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 1.5 14.6 9.4 22.5 12 14.6 14.6 12 22.5 9.4 14.6 1.5 12 9.4 9.4 Z" />
+      </svg>
+    </button>
+    <button
+      class="rounded-md {$filesOpen
+        ? 'bg-blue-600'
+        : 'bg-slate-800'} px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+      on:click={() => {
+        filesOpen.update((v) => !v);
+        drawerOpen.set(false);
+        closePanel();
+      }}
+    >
+      {$canvasOnly ? $t("files") + "(F)" : $t("files")}
+    </button>
+    <button
+      class="rounded-md {$drawerOpen
+        ? 'bg-blue-600'
+        : 'bg-slate-800'} px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+      on:click={() => {
+        drawerOpen.update((v) => !v);
+        filesOpen.set(false);
+        closePanel();
+      }}
+    >
+      {$canvasOnly ? $t("sessions") + "(E)" : $t("sessions")}
+    </button>
+  </div>
+
+
+  {#if $settingsOpen && !centered}
+    <div
+      class="absolute left-2 top-full mt-1 w-[calc(100vw-1rem)] max-w-md rounded-lg border border-slate-700 bg-[#1a1b26] p-3 shadow-xl"
+      data-settings-panel
+      data-chrome={$appearance.chrome}
+      data-surface="panel"
+    >
+      <button
+        class="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+        title={$t("centerMenu")}
+        on:click={() => setAppearance({ menuCentered: true })}
+      >
+        <svg
+          width="14" height="14" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round"
+        >
+          <path d="M15 3h6v6M21 3l-9 9M9 21H3v-6M3 21l9-9" />
+        </svg>
+      </button>
+      {@render panelBody()}
     </div>
   {/if}
 </header>
+
+<!-- Centered game-style menu, rendered as a SIBLING of <header>: the glass
+     header's backdrop-filter makes it the containing block for fixed
+     descendants, which would pin a fixed panel to the 40px bar. Outside
+     it, fixed resolves against the viewport and Svelte manages the nodes
+     in place (no portal, no ghost DOM). -->
+{#if $settingsOpen && centered}
+  <div
+    class="fixed inset-0 z-[60] bg-black/50"
+    role="presentation"
+    on:mousedown={closePanel}
+  ></div>
+  <div
+    class="fixed left-1/2 top-1/2 z-[70] max-h-[82vh] w-[min(92vw,30rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-slate-700 bg-[#1a1b26] p-4 shadow-xl"
+    data-settings-panel
+    data-chrome={$appearance.chrome}
+    data-surface="panel"
+  >
+    <button
+      class="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+      title={$t("dockMenu")}
+      on:click={() => setAppearance({ menuCentered: false })}
+    >
+      <svg
+        width="14" height="14" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="2" stroke-linecap="round"
+      >
+        <path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M9 21H5a2 2 0 0 1-2-2v-4M15 21h4a2 2 0 0 0 2-2v-4" />
+      </svg>
+    </button>
+    {@render panelBody()}
+  </div>
+{/if}
