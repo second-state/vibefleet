@@ -274,9 +274,13 @@
   }
 </script>
 
+<!-- overflow-clip (not hidden): a hidden box is still programmatically
+     scrollable, and Chrome's scroll-into-view (IME caret near the viewport
+     edge, pane window at the screen border) was scrolling the whole canvas.
+     clip boxes cannot scroll at all, so the offset can't happen. -->
 <div
   bind:this={fabric}
-  class="absolute inset-0 touch-none overflow-hidden bg-[#16161e]"
+  class="absolute inset-0 touch-none overflow-clip bg-[#16161e]"
   data-canvas-fabric
   role="presentation"
   on:dblclick={fitFocused}
