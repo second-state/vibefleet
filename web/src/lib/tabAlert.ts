@@ -1,6 +1,6 @@
 /**
  * Tab attention: when the page is hidden, start watching the canvas —
- * panes that *become* done/blocked while the user is away (i.e. not
+ * panes that *become* done/blocked/idle while the user is away (i.e. not
  * already stopped at the moment of hiding) make the tab call for
  * attention: the axolotl favicon bounces and the title gets "[n]"
  * (n = newly stopped panes). Only canvas-open windows count. Returning
@@ -12,7 +12,7 @@ import { connection } from "./connection";
 import { windows } from "./canvas";
 
 const BASE_TITLE = document.title;
-const STOPPED = new Set(["done", "blocked"]);
+const STOPPED = new Set(["done", "blocked", "idle"]);
 
 /** Snapshot (sids) of canvas panes already stopped when we hid — the
  *  baseline. null while visible / before the first hide. */
