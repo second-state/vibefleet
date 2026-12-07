@@ -175,7 +175,9 @@ export class TouchZoom {
         e.clientX && e.clientY
           ? this.#getPoint(e)
           : [this.#bounds.width / 2, this.#bounds.height / 2];
-      const delta = z * 0.618;
+      // 1.6/320 ≈ 5% zoom per mouse notch (sshx shipped 0.618 ≈ 2%, which
+      // took ~36 notches to double — far too slow on a real mouse wheel).
+      const delta = z * 1.6;
 
       let newZoom = (1 - delta / 320) * this.zoom;
       newZoom = Vec.clamp(newZoom, MIN_ZOOM, MAX_ZOOM);
