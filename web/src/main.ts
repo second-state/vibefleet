@@ -1,4 +1,5 @@
 import { mount } from "svelte";
+import { get } from "svelte/store";
 import "./app.css";
 import "@xterm/xterm/css/xterm.css";
 import App from "./App.svelte";
@@ -19,6 +20,7 @@ import {
   filesKbd,
   filesSel,
   filesOpen,
+  placementDebug,
 } from "./lib/canvas";
 
 const app = mount(App, {
@@ -42,6 +44,15 @@ const app = mount(App, {
   filesKbd,
   filesSel,
   filesOpen,
+  placementDebug,
 };
+
+// Console switch for the placement-search replay:
+//   __vibefleet.debugPlacement = true   // replay the search, then open
+//   __vibefleet.debugPlacement = false  // normal immediate open (default)
+Object.defineProperty((window as any).__vibefleet, "debugPlacement", {
+  get: () => get(placementDebug),
+  set: (v: boolean) => placementDebug.set(!!v),
+});
 
 export default app;

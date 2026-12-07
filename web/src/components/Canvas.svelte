@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, onDestroy } from "svelte";
   import { TouchZoom, INITIAL_ZOOM } from "../lib/touchZoom";
+  import type { PlacementProbe } from "../lib/arrange";
   import {
     orderedPrefixes,
     hasWindows,
@@ -20,6 +21,7 @@
     CAST_KEY_PREFIX,
     blobImages,
     splashDone,
+    placementProbes,
   } from "../lib/canvas";
   import { connection } from "../lib/connection";
   import { appearance, resolveBgUrl } from "../lib/appearance";
@@ -77,6 +79,62 @@
       return;
     }
     keys.forEach(reveal);
+  }
+
+  // Placement debug overlay: the last search's tested boxes replay on the
+  // canvas every 200ms, in world coordinates so they track the camera.
+  // Color: red = blocked by an existing window, blue = free, green = chosen.
+  // The label also shows how much of the box is on screen (display only).
+  const DIR_ARROWS = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"];
+  // The current probe is assigned directly (not derived from probeAt):
+  // a $:-derived value would miss the very first step, because probeAt is
+  // set inside the store reaction that starts the replay.
+  let probe: PlacementProbe | null = null;
+  let probeAt = -1;
+  let probeRun = 0;
+  let probeTimer: ReturnType<typeof setInterval> | null = null;
+  $: if ($placementProbes.length) playProbes($placementProbes);
+  $: if (!$placementProbes.length) stopProbes();
+  function showProbe(list: PlacementProbe[], i: number) {
+    probeAt = i;
+    probe = list[i] ?? null;
+  }
+  function stopProbes() {
+    if (probeTimer) clearInterval(probeTimer);
+    probeTimer = null;
+    probeAt = -1;
+    probe = null;
+  }
+  function playProbes(list: PlacementProbe[]) {
+    if (probeTimer) clearInterval(probeTimer);
+    const run = ++probeRun;
+    showProbe(list, 0);
+    let i = 0;
+    probeTimer = setInterval(() => {
+      if (run !== probeRun) return; // superseded by a newer search
+      i++;
+      if (i < list.length) {
+        showProbe(list, i);
+      } else {
+        stopProbes();
+      }
+    }, 200);
+  }
+  onDestroy(() => {
+    if (probeTimer) clearInterval(probeTimer);
+  });
+  function probeColor(p: PlacementProbe) {
+    if (p.chosen) return "#34d399";
+    if (p.blocked) return "#f87171";
+    return "#38bdf8";
+  }
+  function probeLabel(p: PlacementProbe) {
+    const status = p.chosen
+      ? "PICK"
+      : p.blocked
+        ? "blocked"
+        : `free ${Math.round(p.visible * 100)}%`;
+    return `${DIR_ARROWS[p.dir]} ${probeAt + 1}/${$placementProbes.length}  ${status}`;
   }
 
   /** CSS for the grid backdrop tile: all styles share the 64px world grid,
@@ -282,7 +340,30 @@
         <TermWindow prefix={key} {zoom} />
       {/if}
     {/each}
+
+    {#if probe}
+      <div
+        class="pointer-events-none absolute"
+        style:left="{probe.x}px"
+        style:top="{probe.y}px"
+        style:width="{probe.w}px"
+        style:height="{probe.h}px"
+        style:border="{2 / zoom}px {probe.blocked ? 'dashed' : 'solid'} {probeColor(probe)}"
+        style:background={probe.chosen ? "rgba(52, 211, 153, 0.12)" : "rgba(56, 189, 248, 0.06)"}
+      ></div>
+    {/if}
   </div>
+
+  <!-- Probe HUD: stays on screen even when the current probe box is not. -->
+  {#if probe}
+    <div
+      data-probe-hud
+      class="pointer-events-none fixed left-1/2 top-[52px] z-40 -translate-x-1/2 whitespace-nowrap rounded-md px-2 py-1 font-mono text-xs font-semibold text-white shadow-lg"
+      style:background={probeColor(probe)}
+    >
+      {probeLabel(probe)}
+    </div>
+  {/if}
 
   {#if !$hasWindows}
     <div class="pointer-events-none absolute inset-0 flex items-center justify-center">

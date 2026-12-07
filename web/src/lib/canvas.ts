@@ -5,7 +5,7 @@
  */
 
 import { derived, get, writable, type Writable } from "svelte/store";
-import { arrangeNewTerminal } from "./arrange";
+import { arrangeNewTerminal, type PlacementProbe } from "./arrange";
 import type { TerminalSession } from "./session";
 
 export type WindowRect = { x: number; y: number; w: number; h: number };
@@ -112,16 +112,82 @@ export const CAST_KEY_PREFIX = "cast:";
 export const blobImages: Writable<Map<string, { name: string; url: string }>> =
   writable(new Map());
 
+/** Debug switch for new-window placement (off by default). Turn it on from
+ *  the browser console with `__vibefleet.debugPlacement = true`: each open
+ *  then replays the placement search on the canvas and inserts the window
+ *  only after the replay. Off, windows open immediately as usual. */
+export const placementDebug: Writable<boolean> = writable(false);
+
+/** Probe trace of the last placement search — Canvas.svelte replays it as
+ *  an on-screen overlay (debug aid for the new-window placement). */
+export const placementProbes: Writable<PlacementProbe[]> = writable([]);
+
+/** Set while a placement search's probe replay is still playing: applying
+ *  the chosen position is deferred until the replay ends, so the window
+ *  only appears after the whole search has been shown. */
+let pendingApply: (() => void) | null = null;
+
+/** Apply a deferred placement right away (e.g. when the next open starts). */
+function flushPending() {
+  const apply = pendingApply;
+  pendingApply = null;
+  apply?.();
+}
+
+// Switching the replay off while one is playing applies the pending window
+// immediately and clears the overlay.
+placementDebug.subscribe((on) => {
+  if (!on) {
+    flushPending();
+    placementProbes.set([]);
+  }
+});
+
+/** Run the placement search for a new window of `size`, publish its probe
+ *  trace for the overlay, and hand the chosen position to `commit` once the
+ *  replay has shown every probe (200ms each). */
+function placeNew(
+  size: { w: number; h: number },
+  commit: (pos: { x: number; y: number }) => void,
+) {
+  flushPending(); // the new search must see the previous window
+  const debug = get(placementDebug);
+  const probes: PlacementProbe[] = [];
+  const pos = arrangeNewTerminal(
+    [...get(windows).values()],
+    ringOrigin(),
+    viewportRect(),
+    size,
+    debug ? probes : undefined,
+  );
+  if (!debug || !probes.length) {
+    // Normal open (or nothing to replay): place the window right away.
+    commit(pos);
+    return;
+  }
+  placementProbes.set(probes);
+  let done = false;
+  const apply = () => {
+    if (done) return;
+    done = true;
+    if (pendingApply === apply) pendingApply = null;
+    commit(pos);
+  };
+  pendingApply = apply;
+  setTimeout(apply, probes.length * 200 + 50);
+}
+
 /** Open an image window from an in-memory image (client-side only, nothing
  *  is stored on the gateway machine). */
 export function openImageBlob(name: string, dataUrl: string, w: number, h: number) {
   const key = `blob:${name}-${Date.now()}`;
   blobImages.update((m) => new Map(m).set(key, { name, url: dataUrl }));
-  const map = get(windows);
-  const pos = arrangeNewTerminal([...map.values()]);
-  windows.set(new Map(map).set(key, { x: pos.x, y: pos.y, w, h }));
-  focusPrefix.set(key);
-  revealWindow({ ...pos, w, h });
+  placeNew({ w, h }, (pos) => {
+    const rect = { x: pos.x, y: pos.y, w, h };
+    windows.set(new Map(get(windows)).set(key, rect));
+    focusPrefix.set(key);
+    revealWindow(rect);
+  });
 }
 
 /** The file drawer's current directory — pasted images land here. */
@@ -132,13 +198,17 @@ export const filesDir: Writable<string> = writable("");
 export const filesNavigate: Writable<string | null> = writable(null);
 
 /** Move the camera (keeping the current zoom) so `rect` is centered in the
- *  viewport. screen = anchor + zoom * (world − center), so the world point
- *  that must sit at the anchor (50vw−380, 50vh−260) is center + anchor/zoom. */
+ *  viewport: shift the camera by the gap between the rect's center and the
+ *  viewport's center, both read in world coordinates. */
 export function centerCameraOn(rect: WindowRect) {
   const zt = get(zoomController);
-  if (!zt) return;
+  const vp = viewportRect();
+  if (!zt || !vp) return;
   zt.moveTo(
-    [rect.x + rect.w / 2 - ANCHOR_X / zt.zoom, rect.y + rect.h / 2 - ANCHOR_Y / zt.zoom],
+    [
+      zt.center[0] + rect.x + rect.w / 2 - (vp.x0 + vp.x1) / 2,
+      zt.center[1] + rect.y + rect.h / 2 - (vp.y0 + vp.y1) / 2,
+    ],
     zt.zoom,
   );
 }
@@ -147,39 +217,32 @@ export function centerCameraOn(rect: WindowRect) {
  *  visible in the viewport. */
 export function revealWindow(rect: WindowRect) {
   const zt = get(zoomController);
-  if (!zt) return;
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const ax = vw / 2 - ANCHOR_X;
-  const ay = vh / 2 - ANCHOR_Y;
-  const x0 = zt.center[0] - ax / zt.zoom;
-  const x1 = zt.center[0] + (vw - ax) / zt.zoom;
-  const y0 = zt.center[1] - ay / zt.zoom;
-  const y1 = zt.center[1] + (vh - ay) / zt.zoom;
+  const vp = viewportRect();
+  if (!zt || !vp) return;
   const visible =
-    rect.x >= x0 &&
-    rect.x + rect.w <= x1 &&
-    rect.y >= y0 &&
-    rect.y + rect.h <= y1;
+    rect.x >= vp.x0 &&
+    rect.x + rect.w <= vp.x1 &&
+    rect.y >= vp.y0 &&
+    rect.y + rect.h <= vp.y1;
   if (!visible) centerCameraOn(rect);
 }
 
 /** Open a viewer window (image or markdown) for a file path, reusing an
  *  existing window for the same path. */
 function openFileWindow(prefix: string, w: number, h: number) {
-  const map = get(windows);
-  let rect: WindowRect;
-  if (map.has(prefix)) {
-    rect = map.get(prefix)!;
-  } else {
-    rect = { x: 0, y: 0, w, h };
-    const pos = arrangeNewTerminal([...map.values()]);
-    rect.x = pos.x;
-    rect.y = pos.y;
-    windows.set(new Map(map).set(prefix, rect));
+  const existing = get(windows).get(prefix);
+  if (existing) {
+    flushPending();
+    focusPrefix.set(prefix);
+    revealWindow(existing);
+    return;
   }
-  focusPrefix.set(prefix);
-  revealWindow(rect);
+  placeNew({ w, h }, (pos) => {
+    const rect = { x: pos.x, y: pos.y, w, h };
+    windows.set(new Map(get(windows)).set(prefix, rect));
+    focusPrefix.set(prefix);
+    revealWindow(rect);
+  });
 }
 
 /** Open an image viewer window for a file path. */
@@ -241,18 +304,14 @@ export function getSession(prefix: string): TerminalSession | undefined {
   return sessions.get(prefix);
 }
 
-/** Open a window for an instance (no-op if already open) and focus it. */
 /** The pane at the viewport center (containing the point, else nearest by
  *  center) — the natural reference for actions that need "the pane on
- *  screen": spiral placement of new windows, arrow-key focus when nothing
- *  is focused yet. Screen → world: world = center + anchor/zoom (see
- *  fitFocused in Canvas.svelte). */
+ *  screen": arrow-key focus when nothing is focused yet. */
 export function centerAnchorPane(): { prefix: string; rect: WindowRect } | null {
-  const zt = get(zoomController);
-  if (!zt) return null;
-  const z = zt.zoom || 1;
-  const cx = zt.center[0] + ANCHOR_X / z;
-  const cy = zt.center[1] + ANCHOR_Y / z;
+  const vp = viewportRect();
+  if (!vp) return null;
+  const cx = (vp.x0 + vp.x1) / 2;
+  const cy = (vp.y0 + vp.y1) / 2;
   let best: { prefix: string; rect: WindowRect } | null = null;
   let bestD = Infinity;
   for (const [prefix, r] of get(windows)) {
@@ -268,35 +327,59 @@ export function centerAnchorPane(): { prefix: string; rect: WindowRect } | null 
   return best;
 }
 
-/** Spiral origin for a new window: the pane at the viewport center (nearest
- *  center otherwise) — new panes appear near what is on screen. With no
- *  panes at all, the viewport-center world point itself. */
-function spiralOrigin(): { x: number; y: number } {
-  const c = centerAnchorPane();
-  if (c) return { x: c.rect.x, y: c.rect.y };
+/** Origin for a new window's slot search: the FOCUSED pane when there is
+ *  one, else the screen center — the pane under it if any, otherwise that
+ *  world point itself with zero size. */
+function ringOrigin(): { x: number; y: number; w: number; h: number } {
+  const focus = get(focusPrefix);
+  const rect = focus ? get(windows).get(focus) : undefined;
+  if (rect) return { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
+  const vp = viewportRect();
+  if (!vp) return { x: 0, y: 0, w: 0, h: 0 };
+  const cx = (vp.x0 + vp.x1) / 2;
+  const cy = (vp.y0 + vp.y1) / 2;
+  for (const r of get(windows).values()) {
+    if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
+      return { x: r.x, y: r.y, w: r.w, h: r.h };
+    }
+  }
+  return { x: Math.round(cx), y: Math.round(cy), w: 0, h: 0 };
+}
+
+/** The visible world rect of the viewport under the current camera. The
+ *  world container sits at (50vw − ANCHOR_X, 50vh − ANCHOR_Y) and scales
+ *  around the fabric's top-left corner (see Canvas.svelte), so
+ *  screen = zoom × (world − center + offset) with that same offset: the
+ *  visible rect starts at center − offset and spans viewport / zoom. */
+function viewportRect() {
   const zt = get(zoomController);
-  if (!zt) return { x: 0, y: 0 };
+  if (!zt) return undefined;
   const z = zt.zoom || 1;
+  const x0 = zt.center[0] - (window.innerWidth / 2 - ANCHOR_X);
+  const y0 = zt.center[1] - (window.innerHeight / 2 - ANCHOR_Y);
   return {
-    x: Math.round(zt.center[0] + ANCHOR_X / z),
-    y: Math.round(zt.center[1] + ANCHOR_Y / z),
+    x0,
+    y0,
+    x1: x0 + window.innerWidth / z,
+    y1: y0 + window.innerHeight / z,
   };
 }
 
+/** Open a window for an instance (no-op if already open) and focus it. */
 export function openWindow(prefix: string) {
-  const map = get(windows);
-  let rect: WindowRect;
-  if (map.has(prefix)) {
-    rect = map.get(prefix)!;
-  } else {
-    rect = { x: 0, y: 0, w: DEFAULT_W, h: DEFAULT_H };
-    const pos = arrangeNewTerminal([...map.values()], spiralOrigin());
-    rect.x = pos.x;
-    rect.y = pos.y;
-    windows.set(new Map(map).set(prefix, rect));
+  const existing = get(windows).get(prefix);
+  if (existing) {
+    flushPending();
+    focusPrefix.set(prefix);
+    revealWindow(existing);
+    return;
   }
-  focusPrefix.set(prefix);
-  revealWindow(rect);
+  placeNew({ w: DEFAULT_W, h: DEFAULT_H }, (pos) => {
+    const rect = { x: pos.x, y: pos.y, w: DEFAULT_W, h: DEFAULT_H };
+    windows.set(new Map(get(windows)).set(prefix, rect));
+    focusPrefix.set(prefix);
+    revealWindow(rect);
+  });
 }
 
 /** Close a window (the owning component tears down its session). */
