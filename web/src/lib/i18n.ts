@@ -102,6 +102,7 @@ const zh = {
   resetZoomTitle: "重置画布缩放到 1×(当前 {zoom}×)",
 
   // Canvas
+  newSession: "新建会话",
   canvasEmpty: "画布是空的",
   canvasEmptyConnect: "点右上角「会话」打开一个终端窗口",
   canvasEmptyOffline: "先在顶部连接 vibefleet 网关",
@@ -234,6 +235,7 @@ const en: Record<MsgKey, string> = {
   resetZoomTitle: "Reset canvas zoom to 1× (currently {zoom}×)",
 
   // Canvas
+  newSession: "New session",
   canvasEmpty: "The canvas is empty",
   canvasEmptyConnect: 'Open a terminal window from "Sessions" (top right)',
   canvasEmptyOffline: "Connect to the vibefleet gateway first (top bar)",

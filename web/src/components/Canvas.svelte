@@ -22,6 +22,7 @@
     blobImages,
     splashDone,
     placementProbes,
+    openWindow,
   } from "../lib/canvas";
   import { connection } from "../lib/connection";
   import { appearance, resolveBgUrl } from "../lib/appearance";
@@ -34,6 +35,10 @@
   import CastWindow from "./CastWindow.svelte";
 
   const connState = connection.state;
+  /** The live workspace list — connection itself is not a store, so the
+   *  template must not reference `$connection` directly (auto-subscribing a
+   *  class instance throws "subscribe is not a function"). */
+  const connWorkspaces = connection.workspaces;
 
   // Video file → the canvas background becomes a muted looping <video>
   // (see the layer below); anything else stays a static image.
@@ -122,6 +127,7 @@
   }
   onDestroy(() => {
     if (probeTimer) clearInterval(probeTimer);
+    closeCanvasMenu();
   });
   function probeColor(p: PlacementProbe) {
     if (p.chosen) return "#34d399";
@@ -272,6 +278,59 @@
       INITIAL_ZOOM,
     );
   }
+
+  // --- right-click on empty canvas: new session via a workspace picker ---
+  // 新建会话 is a submenu: the first item creates a workspace (same "web"
+  // default label as the drawer), the rest target an existing one — the
+  // session is only created after the user picked. Fixed positioning is
+  // safe here: the fabric is not inside the transformed world container.
+  let canvasMenu: { x: number; y: number } | null = null;
+  let creatingSession = false;
+  function openCanvasMenu(x: number, y: number) {
+    canvasMenu = {
+      // Leave room for the submenu that opens to the right of the item.
+      x: Math.min(x, window.innerWidth - 340),
+      y: Math.min(y, window.innerHeight - 220),
+    };
+    document.addEventListener("mousedown", closeMenuOnOutside, true);
+    document.addEventListener("keydown", closeMenuOnEsc, true);
+  }
+  function closeCanvasMenu() {
+    canvasMenu = null;
+    document.removeEventListener("mousedown", closeMenuOnOutside, true);
+    document.removeEventListener("keydown", closeMenuOnEsc, true);
+  }
+  function closeMenuOnOutside(e: MouseEvent) {
+    const t = e.target as HTMLElement;
+    if (!t.closest("[data-canvas-ctx-menu]")) closeCanvasMenu();
+  }
+  function closeMenuOnEsc(e: KeyboardEvent) {
+    if (e.key === "Escape") closeCanvasMenu();
+  }
+  function fabricCtx(e: MouseEvent) {
+    e.preventDefault(); // no native menu on the canvas
+    if (e.button !== 2) return;
+    // Windows run their own context menus — TermWindow's contextmenu
+    // bubbles up here, so gate on the window root.
+    if (e.target instanceof Element && e.target.closest("[data-window]")) return;
+    openCanvasMenu(e.clientX, e.clientY);
+  }
+  /** New shell pane in an existing workspace, opened on the canvas. */
+  function canvasNewPane(workspaceId: string) {
+    if (creatingSession || $connState !== "connected") return;
+    creatingSession = true;
+    closeCanvasMenu();
+    connection.createPane(workspaceId, undefined, (sid) => openWindow(sid));
+    setTimeout(() => (creatingSession = false), 5000);
+  }
+  /** New workspace (with its first shell pane), opened on the canvas. */
+  function canvasNewWorkspace() {
+    if (creatingSession || $connState !== "connected") return;
+    creatingSession = true;
+    closeCanvasMenu();
+    connection.createWorkspace("web", undefined, (sid) => openWindow(sid));
+    setTimeout(() => (creatingSession = false), 5000);
+  }
 </script>
 
 <!-- overflow-clip (not hidden): a hidden box is still programmatically
@@ -284,6 +343,7 @@
   data-canvas-fabric
   role="presentation"
   on:dblclick={fitFocused}
+  on:contextmenu={fabricCtx}
 >
   <!-- Canvas background image/video (behind everything, dimmed by the
        appearance.canvasBgDim slider for contrast). A video background plays
@@ -366,6 +426,55 @@
       style:background={probeColor(probe)}
     >
       {probeLabel(probe)}
+    </div>
+  {/if}
+
+  <!-- Canvas right-click menu: 新建会话 with a workspace picker submenu.
+       data-chrome + data-surface="panel" tie it into the chrome themes
+       (glass frost / cyber tint), same as the settings panel and drawers. -->
+  {#if canvasMenu}
+    <div
+      data-canvas-ctx-menu
+      data-chrome={$appearance.chrome}
+      data-surface="panel"
+      class="fixed z-[60] min-w-[170px] rounded-lg border border-slate-700 bg-[#1a1b26] py-1 text-xs shadow-xl"
+      style:left="{canvasMenu.x}px"
+      style:top="{canvasMenu.y}px"
+    >
+      <div class="group relative">
+        <button
+          class="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-slate-200 hover:bg-slate-800 {$connState ===
+          "connected"
+            ? ""
+            : "opacity-50"}"
+        >
+          {$t("newSession")}
+          <span class="text-slate-500">▸</span>
+        </button>
+        <!-- Submenu: first item creates a workspace, the rest pick an
+             existing one. Flush against the parent (no margin) so the
+             hover chain never breaks across a gap. -->
+        <div
+          data-chrome={$appearance.chrome}
+          data-surface="panel"
+          class="absolute left-full top-0 hidden min-w-[160px] rounded-lg border border-slate-700 bg-[#1a1b26] py-1 shadow-xl group-hover:block"
+        >
+          <button
+            class="block w-full truncate px-3 py-1.5 text-left text-slate-200 hover:bg-slate-800"
+            on:click={canvasNewWorkspace}
+          >
+            <span class="mr-1.5 text-slate-500">＋</span>{$t("newWorkspace")}
+          </button>
+          {#each $connWorkspaces as w (w.id)}
+            <button
+              class="block w-full truncate px-3 py-1.5 text-left text-slate-200 hover:bg-slate-800"
+              on:click={() => canvasNewPane(w.id)}
+            >
+              <span class="mr-1.5 text-slate-500">•</span>{w.label || `workspace ${w.number}`}
+            </button>
+          {/each}
+        </div>
+      </div>
     </div>
   {/if}
 
