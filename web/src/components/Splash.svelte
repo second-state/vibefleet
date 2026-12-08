@@ -127,6 +127,7 @@
         src={url}
         bind:this={videoEl}
         muted={!soundOn} playsinline preload="auto"
+        disablepictureinpicture
         on:loadeddata={sampleButtonArea}
         on:ended={dismiss}
         on:error={dismiss}
