@@ -15,7 +15,10 @@ function initial(): Lang {
   } catch {
     /* private mode */
   }
-  return navigator.language?.toLowerCase().startsWith("zh") ? "zh" : "en";
+  // No saved choice: go by the browser's most preferred language
+  // (navigator.languages[0] — zh* means Chinese, anything else English).
+  const first = navigator.languages?.[0];
+  return first?.toLowerCase().startsWith("zh") ? "zh" : "en";
 }
 
 export const lang: Writable<Lang> = writable(initial());

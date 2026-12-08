@@ -39,8 +39,8 @@
     { val: "cyber", label: "chromeCyber" },
   ];
   const LANGS: { val: Lang; label: string }[] = [
-    { val: "zh", label: "中文" },
     { val: "en", label: "English" },
+    { val: "zh", label: "中文" },
   ];
 
   let url = "";
