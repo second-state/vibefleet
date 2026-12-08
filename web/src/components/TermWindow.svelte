@@ -34,6 +34,7 @@ import { stopNative, nativePointerDown } from "../lib/actions";
   let termEl: HTMLElement;
   let status: SessionStatus = "connecting";
   let size = { cols: 0, rows: 0 };
+  let altScreen = false;
 
   const instances = discovery.list;
 
@@ -82,6 +83,7 @@ import { stopNative, nativePointerDown } from "../lib/actions";
       if (s === "live") restoredKeys.delete(prefix); // connected: behave normally again
     });
     const unsubSize = session.size.subscribe((s) => (size = s));
+    const unsubAlt = session.altScreen.subscribe((a) => (altScreen = a));
     // Restored-from-layout windows stay disconnected: the ended-mask shows
     // and a click reconnects. Freshly opened windows attach immediately.
     session.attach(termEl, restoredKeys.has(prefix));
@@ -109,7 +111,7 @@ import { stopNative, nativePointerDown } from "../lib/actions";
       if (y === undefined) return;
       const dy = touchY - y; // >0 = swiping up
       if (Math.abs(dy) >= 40) {
-        session.scroll(dy < 0); // swipe up → PageDown, swipe down → PageUp
+        session.page(dy < 0); // swipe up → PageDown, swipe down → PageUp
         touchY = y;
       }
     };
@@ -155,6 +157,7 @@ import { stopNative, nativePointerDown } from "../lib/actions";
       closeCtxMenu();
       unsubStatus();
       unsubSize();
+      unsubAlt();
       unregisterSession(prefix);
       session!.close();
       session = null;
@@ -311,7 +314,7 @@ import { stopNative, nativePointerDown } from "../lib/actions";
     e.stopPropagation();
     if (!session || wheelPending) return;
     wheelPending = true;
-    session.scroll(e.deltaY < 0); // up = PageUp
+    session.page(e.deltaY < 0); // up = PageUp; alt screen forwards, main screen scrolls locally
     setTimeout(() => (wheelPending = false), 150);
   }
 
@@ -394,7 +397,7 @@ import { stopNative, nativePointerDown } from "../lib/actions";
           class="shrink-0 rounded bg-slate-800 px-1 text-[10px] tabular-nums text-slate-400"
           title={$t("gridSize")}
         >
-          {size.cols}×{size.rows}
+          {altScreen ? "* " : ""}{size.cols}×{size.rows}
         </span>
       {/if}
       <button

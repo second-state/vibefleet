@@ -116,7 +116,7 @@
   function doScroll(up: boolean) {
     const prefix = $focusPrefix;
     const session = prefix ? getSession(prefix) : null;
-    session?.scroll(up);
+    session?.page(up);
   }
 
   /** Reset the canvas zoom to 1x, keeping the current view position. */

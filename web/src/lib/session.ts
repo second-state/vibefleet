@@ -75,6 +75,11 @@ export class TerminalSession {
   readonly status: Writable<SessionStatus> = writable("connecting");
   /** Current terminal grid size, mirrored from the last fit/sync. */
   readonly size: Writable<{ cols: number; rows: number }> = writable({ cols: 80, rows: 24 });
+
+  /** True while the program is on the alternate screen (vim, less, TUI
+   *  agents…) — DECSET 1049/1047/47 seen on the stream. Drives the header
+   *  alt-screen marker. */
+  readonly altScreen: Writable<boolean> = writable(false);
   private set_status(v: SessionStatus) { this.statusValue = v; this.status.set(v); }
 
   private ws: WebSocket | null = null;
@@ -121,6 +126,32 @@ export class TerminalSession {
     this.fitAddon = new FitAddon();
     this.term.loadAddon(this.fitAddon);
     this.term.onData((data) => this.#onData(data));
+    // Track alternate-screen switches straight from the stream: DECSET /
+    // DECRST with the buffer modes 1049 (alt screen + clear) and the legacy
+    // 47 / 1047. The handlers must return false so xterm still applies the
+    // mode itself.
+    const altModes = new Set([47, 1047, 1049]);
+    const scanAlt =
+      (on: boolean) =>
+      (params: (number | number[])[]): boolean => {
+        if (params.some((p) => altModes.has(Array.isArray(p) ? p[0] : p))) {
+          this.altScreen.set(on);
+        }
+        return false;
+      };
+    this.term.parser.registerCsiHandler({ prefix: "?", final: "h" }, scanAlt(true));
+    this.term.parser.registerCsiHandler({ prefix: "?", final: "l" }, scanAlt(false));
+    // Plain PageUp / PageDown share the wheel's #page entry: on the main
+    // screen they scroll xterm's own scrollback instead of being forwarded.
+    // Checked at keydown time — the buffer check reads xterm's live state,
+    // so a program switching buffers is picked up instantly.
+    this.term.attachCustomKeyEventHandler((ev) => {
+      if (ev.type !== "keydown") return true;
+      const up = ev.key === "PageUp" ? true : ev.key === "PageDown" ? false : null;
+      if (up === null || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return true;
+      this.page(up);
+      return false;
+    });
   }
 
   /** Attach the terminal to a DOM element and open the stream. `deferred`
@@ -177,6 +208,10 @@ export class TerminalSession {
 
     ws.onopen = () => {
       this.set_status("live");
+      // Fresh attach: the repaint that follows is plain screen content, so
+      // any alt-screen state from a previous connection no longer applies.
+      // A program still on the alt screen re-sends its own DECSET.
+      this.altScreen.set(false);
       // Fit now that we know the real container size; the resize text frame
       // makes herdr repaint at the right grid.
       this.fit();
@@ -258,6 +293,18 @@ export class TerminalSession {
   /** Scroll the pane via PageUp/PageDown (reaches the running app). */
   scroll(up: boolean) {
     this.#sendInput(up ? "\x1b[5~" : "\x1b[6~");
+  }
+
+  /** PageUp/PageDown semantics shared by the keyboard and the wheel: on the
+   *  alternate screen forward the sequence (the program owns paging); on
+   *  the main screen nothing behind the pane may act on it (hc has no
+   *  pager), so scroll xterm's own scrollback half a page instead. */
+  page(up: boolean) {
+    if (this.term.buffer.active.type === "alternate") {
+      this.#sendInput(up ? "\x1b[5~" : "\x1b[6~");
+    } else {
+      this.term.scrollLines((up ? -1 : 1) * Math.round((this.term.rows - 1) / 2));
+    }
   }
 
   /** Scroll by n lines via arrow keys (n > 0 = down, n < 0 = up). */
