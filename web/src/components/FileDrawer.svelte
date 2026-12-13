@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { filesOpen, drawerOpen, openImageWindow, openMdWindow, openVideoWindow, openAudioWindow, openCastWindow, filesKbd, filesSel, filesRows, filesDir, filesNavigate } from "../lib/canvas";
+  import { filesOpen, drawerOpen, openImageWindow, openMdWindow, openVideoWindow, openAudioWindow, openCastWindow, openTextWindow, filesKbd, filesSel, filesRows, filesDir, filesNavigate } from "../lib/canvas";
   import { connection } from "../lib/connection";
   import { get } from "svelte/store";
   import { tick } from "svelte";
@@ -19,11 +19,14 @@
   const VIDEO_EXT = /\.(mp4|m4v|webm|mov|mkv|ogv|avi)$/i;
   const AUDIO_EXT = /\.(mp3|wav|ogg|oga|opus|flac|m4a|aac|weba)$/i;
   const CAST_EXT = /\.cast$/i;
+  const TEXT_EXT =
+    /\.(txt|log|json|ya?ml|toml|ini|conf|cfg|env|properties|sh|bash|zsh|py|rb|pl|js|mjs|cjs|ts|tsx|jsx|rs|go|c|h|cpp|hpp|cc|java|kt|swift|php|sql|html?|css|scss|xml|csv|diff|patch)$/i;
   const isImage = (name: string) => IMAGE_EXT.test(name);
   const isMd = (name: string) => MD_EXT.test(name);
   const isVideo = (name: string) => VIDEO_EXT.test(name);
   const isAudio = (name: string) => AUDIO_EXT.test(name);
   const isCast = (name: string) => CAST_EXT.test(name);
+  const isText = (name: string) => TEXT_EXT.test(name);
 
   /** Keyboard mode (canvas `f`): navigate entries, Enter activates. */
   function moveSel(d: number) {
@@ -42,6 +45,7 @@
     else if (isVideo(e.name)) openVideoWindow(joinPath(e.name));
     else if (isAudio(e.name)) openAudioWindow(joinPath(e.name));
     else if (isCast(e.name)) openCastWindow(joinPath(e.name));
+    else if (isText(e.name)) openTextWindow(joinPath(e.name));
     else window.location.href = `${apiBase()}/api/file?path=${encodeURIComponent(joinPath(e.name))}`;
   }
   document.addEventListener("keydown", (e: KeyboardEvent) => {
@@ -539,6 +543,26 @@
               on:click={() => openCastWindow(joinPath(e.name))}
             >
               <span class="shrink-0 text-slate-500">📼</span>
+              <span class="min-w-0 flex-1 truncate text-slate-200">{e.name}</span>
+              <span class="shrink-0 text-[10px] tabular-nums text-slate-600">{fmtSize(e.size)}</span>
+              <span class="shrink-0 text-[10px] text-slate-600">{fmtTime(e.mtime)}</span>
+            </button>
+            <a
+              class="shrink-0 rounded px-1 text-[10px] text-slate-500 hover:bg-slate-700 hover:text-slate-200"
+              title={$t("download")}
+              href={`${apiBase()}/api/file?path=${encodeURIComponent(joinPath(e.name))}`}
+              download={e.name}
+              on:click|stopPropagation
+            >
+              ⇩
+            </a>
+          {:else if isText(e.name)}
+            <button
+              class="flex min-w-0 flex-1 items-center gap-2 text-left"
+              title={$t("viewText")}
+              on:click={() => openTextWindow(joinPath(e.name))}
+            >
+              <span class="shrink-0 text-slate-500">📄</span>
               <span class="min-w-0 flex-1 truncate text-slate-200">{e.name}</span>
               <span class="shrink-0 text-[10px] tabular-nums text-slate-600">{fmtSize(e.size)}</span>
               <span class="shrink-0 text-[10px] text-slate-600">{fmtTime(e.mtime)}</span>

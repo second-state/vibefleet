@@ -106,6 +106,7 @@ export const MD_KEY_PREFIX = "md:";
 export const VIDEO_KEY_PREFIX = "video:";
 export const AUDIO_KEY_PREFIX = "audio:";
 export const CAST_KEY_PREFIX = "cast:";
+export const TEXT_KEY_PREFIX = "txt:";
 
 /** In-memory images (e.g. terminal screenshots) shown in image windows
  *  without a gateway round-trip; keyed by their "blob:" window key. */
@@ -263,6 +264,11 @@ export function openAudioWindow(path: string) {
 /** Open an asciinema recording player window for a .cast file. */
 export function openCastWindow(path: string) {
   openFileWindow(CAST_KEY_PREFIX + path, 720, 480);
+}
+
+/** Open a plain-text viewer window for a text/code file. */
+export function openTextWindow(path: string) {
+  openFileWindow(TEXT_KEY_PREFIX + path, 720, 560);
 }
 
 /** Open a markdown viewer window for a file path. */

@@ -19,6 +19,7 @@
     VIDEO_KEY_PREFIX,
     AUDIO_KEY_PREFIX,
     CAST_KEY_PREFIX,
+    TEXT_KEY_PREFIX,
     blobImages,
     splashDone,
     placementProbes,
@@ -33,6 +34,7 @@
   import VideoWindow from "./VideoWindow.svelte";
   import AudioWindow from "./AudioWindow.svelte";
   import CastWindow from "./CastWindow.svelte";
+  import TextWindow from "./TextWindow.svelte";
 
   const connState = connection.state;
   /** The live workspace list — connection itself is not a store, so the
@@ -400,6 +402,8 @@
         <AudioWindow path={key.slice(AUDIO_KEY_PREFIX.length)} {zoom} />
       {:else if key.startsWith(CAST_KEY_PREFIX)}
         <CastWindow path={key.slice(CAST_KEY_PREFIX.length)} {zoom} />
+      {:else if key.startsWith(TEXT_KEY_PREFIX)}
+        <TextWindow path={key.slice(TEXT_KEY_PREFIX.length)} {zoom} />
       {:else}
         <TermWindow prefix={key} {zoom} />
       {/if}
