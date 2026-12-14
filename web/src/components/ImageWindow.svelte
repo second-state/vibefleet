@@ -5,6 +5,7 @@
     moveWindow,
     closeWindow,
     canvasOnly,
+    openImageWindow,
   } from "../lib/canvas";
   import { nativePointerDown, stopNative } from "../lib/actions";
   import { connection } from "../lib/connection";
@@ -57,7 +58,7 @@
   let annoColorBar: { x: number; y: number } | null = null;
   let annotated: string | null = null;
   let saving = false;
-  let tool: "select" | "rect" | "ellipse" | "arrow" | "text" = "select";
+  let tool: "select" | "rect" | "ellipse" | "arrow" | "text" | "crop" = "select";
   /** Annotation colors — screenshot-friendly presets, active one rings. */
   const PALETTE = ["#f43f5e", "#f59e0b", "#22c55e", "#3b82f6", "#ffffff"];
   let ink = PALETTE[0];
@@ -120,6 +121,7 @@
         height: dh,
         preserveObjectStacking: true,
         selection: true,
+        targetFindTolerance: 4, // grabbing handles that sit on a bbox edge
       });
       canvas = fcanvas;
       const img = await fabric.FabricImage.fromURL(annotated ?? url);
@@ -157,6 +159,10 @@
        *  annotation's left edge (canvas coords → stage coords via the
        *  canvas element's offset inside the stage). */
       const updateColorBar = () => {
+        if (tool === "crop") {
+          annoColorBar = null; // the pending crop region is not an annotation
+          return;
+        }
         const ao = fcanvas.getActiveObject();
         if (!ao) {
           annoColorBar = null;
@@ -204,6 +210,13 @@
       fcanvas.on("mouse:down", (opt) => onDown(fabric, fcanvas, opt));
       fcanvas.on("mouse:move", (opt) => onMove(fcanvas, opt));
       fcanvas.on("mouse:up", (opt) => onUp(fcanvas, opt));
+      // the crop mask hole follows the region as it is dragged / handle-scaled
+      fcanvas.on("object:moving", (opt) => {
+        if (opt.target === cropRect) updateCropMask();
+      });
+      fcanvas.on("object:scaling", (opt) => {
+        if (opt.target === cropRect) updateCropMask();
+      });
       window.addEventListener("keydown", onKey);
     } catch (e) {
       annotating = false;
@@ -215,13 +228,36 @@
   let drawing: { x0: number; y0: number; obj: import("fabric").Object } | null = null;
   let arrowLine: import("fabric").Line | null = null;
   let arrowHead: import("fabric").Triangle | null = null;
+  /** Pending crop region (✂ tool). Confirmed with ✓, dropped on tool switch. */
+  let cropRect: import("fabric").Rect | null = null;
+  /** A crop happened this session → saving writes a paste copy instead of
+   *  overwriting the original file. */
+  let cropped = false;
+  /** Mask hole (stage-local px): everything outside the pending region is
+   *  dimmed via a box-shadow spread from this hole div. */
+  let cropMask: { x: number; y: number; w: number; h: number } | null = null;
+  /** Re-read the pending region's bounds — getBoundingRect folds in the
+   *  handle-driven scaleX/scaleY, which raw width/height misses. */
+  function updateCropMask() {
+    if (!canvas || !cropRect) {
+      cropMask = null;
+      return;
+    }
+    const b = cropRect.getBoundingRect();
+    cropMask = {
+      x: fabricEl.offsetLeft + b.left,
+      y: fabricEl.offsetTop + b.top,
+      w: b.width,
+      h: b.height,
+    };
+  }
   /** Click point of the pending text placement (created on mouse:up). */
   let textPoint: { x: number; y: number } | null = null;
 
   function onDown(
     fabric: FabricNS,
     fcanvas: import("fabric").Canvas,
-    opt: { scenePoint?: import("fabric").Point },
+    opt: { scenePoint?: import("fabric").Point; target?: import("fabric").Object },
   ) {
     if (!canvas || tool === "select") return;
     const p = opt.scenePoint ?? fcanvas.getScenePoint(opt.e);
@@ -235,6 +271,30 @@
     }
     if (tool === "rect") {
       drawing = { x0: p.x, y0: p.y, obj: new fabric.Rect({ originX: "left", originY: "top", left: p.x, top: p.y, width: 1, height: 1, stroke: ink, strokeWidth: 2.5, fill: inkFill(ink) }) };
+    } else if (tool === "crop") {
+      // Pressing on the pending region hands control to fabric (drag body =
+      // move it, drag a corner/edge handle = resize); only a press OUTSIDE
+      // starts a fresh region.
+      if (opt.target === cropRect) return;
+      // only one pending region — a fresh drag replaces the previous rect
+      if (cropRect) fcanvas.remove(cropRect);
+      cropRect = new fabric.Rect({
+        originX: "left",
+        originY: "top",
+        left: p.x,
+        top: p.y,
+        width: 1,
+        height: 1,
+        stroke: "#ffffff",
+        strokeDashArray: [6, 4],
+        strokeWidth: 1.5,
+        fill: "rgba(255,255,255,0.05)",
+        lockRotation: true,
+      });
+      drawing = { x0: p.x, y0: p.y, obj: cropRect };
+      fcanvas.add(cropRect);
+      updateCropMask();
+      return;
     } else if (tool === "ellipse") {
       drawing = { x0: p.x, y0: p.y, obj: new fabric.Ellipse({ originX: "left", originY: "top", left: p.x, top: p.y, rx: 1, ry: 1, stroke: ink, strokeWidth: 2.5, fill: inkFill(ink) }) };
     } else {
@@ -272,6 +332,7 @@
       arrowLine.setCoords();
       arrowHead.setCoords();
     }
+    if (tool === "crop") updateCropMask(); // the hole follows the initial drag
     fcanvas.requestRenderAll();
   }
 
@@ -306,6 +367,23 @@
     if (!drawing) return;
     const { obj } = drawing;
     drawing = null;
+    if (tool === "crop") {
+      // a stray 1px sweep is not a region; a real one stays so ✓ can apply
+      // it (or the user can fine-tune the handles first). Stay in crop mode.
+      const b = cropRect?.getBoundingRect();
+      if (cropRect && (!b || b.width * b.height < 64)) {
+        fcanvas.remove(cropRect);
+        cropRect = null;
+        cropMask = null;
+      } else if (cropRect) {
+        // activate right away — fabric only honors handles on the ACTIVE
+        // object, so this saves a "select" click before the first resize
+        fcanvas.setActiveObject(cropRect);
+        annoColorBar = null; // selection:created would offer the ink palette
+      }
+      fcanvas.requestRenderAll();
+      return;
+    }
     if (arrowLine && arrowHead) {
       const g = new F!.Group([arrowLine, arrowHead]);
       fcanvas.remove(arrowLine, arrowHead);
@@ -323,6 +401,12 @@
   function setTool(t: typeof tool) {
     tool = t;
     if (t !== "select") measureToolCol(); // pop-out ink column follows the tool
+    // switching away from ✂ drops the pending region
+    if (t !== "crop" && cropRect) {
+      canvas?.remove(cropRect);
+      cropRect = null;
+      cropMask = null;
+    }
     if (canvas) {
       canvas.selection = t === "select";
       canvas.discardActiveObject();
@@ -348,6 +432,10 @@
 
   function deleteSelected() {
     if (!canvas) return;
+    if (canvas.getActiveObject() === cropRect) {
+      setTool("select"); // deleting the pending region = cancel the crop
+      return;
+    }
     canvas.getActiveObjects().forEach((o) => canvas!.remove(o));
     canvas.discardActiveObject();
     canvas.requestRenderAll();
@@ -360,6 +448,10 @@
     if (active instanceof F!.IText && active.isEditing) return;
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
+      if (canvas.getActiveObject() === cropRect) {
+        setTool("select"); // deleting the pending region = cancel the crop
+        return;
+      }
       (canvas.getActiveObjects() ?? []).forEach((o) => canvas!.remove(o));
       canvas.discardActiveObject();
       canvas.requestRenderAll();
@@ -378,41 +470,154 @@
     drawing = null;
     arrowLine = null;
     arrowHead = null;
+    cropRect = null;
+    cropMask = null;
+    cropped = false;
     annoColorBar = null;
     annotating = false;
     tool = "select";
   }
 
   /** Show the result, then write file-backed images back to the gateway.
-   *  Blob windows keep the edited copy in-window (the ⇩ link exports it). */
-  async function saveDataUrl(dataUrl: string) {
+   *  Blob windows keep the edited copy in-window (the ⇩ link exports it).
+   *  A session that included a crop never overwrites the original file —
+   *  the result is saved as a fresh paste-<ts>.png next to it and a new
+   *  window is opened on it. */
+  async function saveDataUrl(dataUrl: string, forkPaste = false) {
     if (!dataUrl || saving) return;
-    annotated = dataUrl;
-    if (blob) return;
     saving = true;
     try {
       const bytes = await (await fetch(dataUrl)).arrayBuffer();
+      let target = path;
+      if (forkPaste) {
+        const d = new Date();
+        const p2 = (n: number) => String(n).padStart(2, "0");
+        const name = `paste-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.png`;
+        const slash = path.lastIndexOf("/");
+        target = slash >= 0 ? path.slice(0, slash + 1) + name : name;
+      }
       const resp = await fetch(
-        `${connection.apiBase}/api/file?path=${encodeURIComponent(path)}`,
+        `${connection.apiBase}/api/file?path=${encodeURIComponent(target)}`,
         { method: "PUT", body: bytes },
       );
       if (!resp.ok) throw new Error(String(resp.status));
-      annotated = null; // the gateway copy is now the edited one
-      bust = Date.now();
-      showCopiedToast(true, "");
+      if (forkPaste) {
+        // saved as a new file — open a window showing it; this window
+        // returns to the untouched original
+        const body = await resp.json().catch(() => null);
+        const abs = typeof body?.path === "string" && body.path ? body.path : target;
+        openImageWindow(abs);
+        annotated = null;
+        bust = Date.now();
+      } else {
+        annotated = null; // the gateway copy is now the edited one
+        bust = Date.now();
+        showCopiedToast(true, "");
+      }
     } catch (e) {
       // Keep the edited version on screen so nothing is lost visually.
+      annotated = dataUrl;
       showCopiedToast(false, String(e));
     }
     saving = false;
   }
 
+  /** ✓ with a pending ✂ region: crop the BASE IMAGE to it. Annotations
+   *  inside the region are mapped (shifted/scaled) into the new fit so they
+   *  stay editable objects — nothing is burned in. Export multiplier is
+   *  re-derived from the cropped size via `natural`. */
+  function applyCrop() {
+    if (!canvas || !F || !cropRect) return;
+    canvas.discardActiveObject(); // selection children must be back on canvas
+    const img = canvas.getObjects().find(
+      (o): o is import("fabric").FabricImage => o instanceof F!.FabricImage && !o.selectable,
+    );
+    if (!img) return;
+    const cw = canvas.getWidth(), ch = canvas.getHeight();
+    // intersect the pending rect with the displayed image bounds (scene px;
+    // the bounding rect folds in any handle-driven scaling)
+    const pending = cropRect.getBoundingRect();
+    const ix1 = img.left + (img.width || 0) * img.scaleX;
+    const iy1 = img.top + (img.height || 0) * img.scaleY;
+    const x0 = Math.max(pending.left, img.left), y0 = Math.max(pending.top, img.top);
+    const x1 = Math.min(pending.left + pending.width, ix1);
+    const y1 = Math.min(pending.top + pending.height, iy1);
+    if (x1 - x0 < 2 || y1 - y0 < 2) {
+      canvas.remove(cropRect);
+      cropRect = null;
+      cropMask = null;
+      return;
+    }
+    // source pixels under that scene rect
+    const sx = (x0 - img.left) / img.scaleX, sy = (y0 - img.top) / img.scaleY;
+    const sw = (x1 - x0) / img.scaleX, sh = (y1 - y0) / img.scaleY;
+    const ow = Math.max(1, Math.round(sw)), oh = Math.max(1, Math.round(sh));
+    const out = document.createElement("canvas");
+    out.width = ow;
+    out.height = oh;
+    const ctx = out.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(img.getElement() as CanvasImageSource, sx, sy, sw, sh, 0, 0, ow, oh);
+    const anchor = { x: img.left, y: img.top };
+    const oldScale = img.scaleX;
+    canvas.remove(img, cropRect);
+    cropRect = null;
+    cropMask = null;
+    const croppedImg = new F!.FabricImage(out, { originX: "left", originY: "top", selectable: false, evented: false });
+    const ns = Math.min(cw / ow, ch / oh);
+    croppedImg.set({ scaleX: ns, scaleY: ns, left: (cw - ow * ns) / 2, top: (ch - oh * ns) / 2 });
+    canvas.add(croppedImg);
+    // back to the BOTTOM of the stack — a fresh add lands on top and would
+    // cover every annotation
+    canvas.sendObjectToBack(croppedImg);
+    // map every annotation into the new fit: uniform map about the old
+    // image's top-left. Works for any origin — left/top always refer to the
+    // anchor point, and scale is applied about that anchor.
+    const k = ns / oldScale;
+    for (const o of canvas.getObjects()) {
+      if (o === croppedImg) continue;
+      o.set({
+        left: anchor.x + ((o.left ?? 0) - anchor.x) * k,
+        top: anchor.y + ((o.top ?? 0) - anchor.y) * k,
+        scaleX: (o.scaleX ?? 1) * k,
+        scaleY: (o.scaleY ?? 1) * k,
+      });
+      o.setCoords();
+    }
+    natural = { w: ow, h: oh };
+    cropped = true; // saving now forks to a paste file, not the original
+    canvas.requestRenderAll();
+    pushUndo();
+    setTool("select");
+  }
+
   async function applyAnno() {
     if (!canvas) return;
-    const mult = natural.w ? natural.w / canvas.getWidth() : 1;
-    const dataUrl: string = canvas.toDataURL({ format: "png", multiplier: mult });
+    if (tool === "crop" && cropRect) {
+      // one ✓ does it all: apply the crop, then fall through to the save
+      // below — which forks to a new paste file + window (never the
+      // original).
+      applyCrop();
+    }
+    // Export exactly the base image's bounds at its natural resolution —
+    // after a crop the canvas is letterboxed, and a whole-canvas export
+    // would bake those margins in and squash the aspect.
+    const img = canvas.getObjects().find(
+      (o): o is import("fabric").FabricImage => o instanceof F!.FabricImage && !o.selectable,
+    );
+    const dataUrl: string = img
+      ? canvas.toDataURL({
+          format: "png",
+          left: img.left,
+          top: img.top,
+          width: (img.width || 0) * img.scaleX,
+          height: (img.height || 0) * img.scaleY,
+          multiplier: 1 / (img.scaleX || 1),
+        })
+      : canvas.toDataURL({ format: "png", multiplier: natural.w ? natural.w / canvas.getWidth() : 1 });
+    const forkPaste = cropped; // closeAnno resets it — capture before
     closeAnno();
-    await saveDataUrl(dataUrl);
+    await saveDataUrl(dataUrl, forkPaste);
   }
 
   onDestroy(() => {
@@ -521,7 +726,7 @@
         use:stopNative={["pointerdown"]}
         on:mousedown={(e) => e.button === 0 && openAnno()}
       >
-        ✍
+        ✎
       </button>
       <button
         class="shrink-0 rounded px-1 text-[10px] text-slate-500 hover:bg-slate-700 hover:text-slate-200"
@@ -588,6 +793,19 @@
           class="relative flex h-full w-full items-center justify-center"
         >
           <canvas bind:this={fabricEl}></canvas>
+          {#if cropMask}
+            <!-- Crop mask: the hole sits exactly on the pending region;
+                 the huge box-shadow darkens everything around it. Never
+                 intercepts events — fabric still owns the canvas. -->
+            <div
+              class="pointer-events-none absolute z-20"
+              style:left="{cropMask.x}px"
+              style:top="{cropMask.y}px"
+              style:width="{cropMask.w}px"
+              style:height="{cropMask.h}px"
+              style:box-shadow="0 0 0 99999px rgba(0,0,0,0.55)"
+            ></div>
+          {/if}
           {#if annoColorBar}
             <!-- Contextual palette: hangs off the selected annotation's
                  left edge, recolors it on tap. -->
@@ -679,6 +897,17 @@
         T
       </button>
       <button
+        class="w-7 rounded py-0.5 text-xs {tool === 'crop'
+          ? 'bg-blue-600 text-white'
+          : 'bg-slate-700/90 text-slate-200 hover:bg-slate-600'}"
+        title="Crop"
+        data-tool="crop"
+        use:stopNative={["pointerdown"]}
+        on:mousedown|preventDefault={() => setTool("crop")}
+      >
+        ⛶
+      </button>
+      <button
         class="w-7 rounded bg-slate-700/90 py-0.5 text-xs text-slate-200 hover:bg-slate-600"
         title={$t("annoUndo")}
         use:stopNative={["pointerdown"]}
@@ -692,9 +921,9 @@
         use:stopNative={["pointerdown"]}
         on:mousedown|preventDefault={deleteSelected}
       >
-        🗑
+        ⌫
       </button>
-      {#if tool !== 'select'}
+      {#if tool !== 'select' && tool !== 'crop'}
         <!-- Ink column: pops out to the toolbar's left the moment a mark
              tool is active, aligned with that tool's button. -->
         <div

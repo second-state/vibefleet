@@ -92,6 +92,7 @@ const zh = {
   annotate: "标注图片",
   toolSelect: "选择/移动",
   annoDelete: "删除选中",
+  annoColor: "颜色",
   annoUndo: "撤销",
   editDone: "完成",
   editCancel: "取消",
