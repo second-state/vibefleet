@@ -193,8 +193,9 @@ export const TERM_PRESETS: Record<string, { label: string; theme: ITheme }> = {
 /** Kept for compatibility with earlier imports. */
 export const TERM_THEME: ITheme = TOKYO_NIGHT;
 
+export const SYSTEM_FONT_FAMILY = 'ui-monospace, Menlo, Consolas, monospace';
 export const TERM_FONT_FAMILY =
-  '"Vibefleet Wide Icons", "JetBrainsMono NF", "Vibefleet Nerd Mono", "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace, "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji"';
+  '"Vibefleet Wide Icons", "Vibefleet Maple", "Vibefleet Emoji", "Apple Color Emoji", "Segoe UI Emoji", ui-monospace, monospace';
 
 // A single font set per document, shared by every terminal. Load before
 // ntwebterm measures cells or caches missing glyphs in its GPU atlas.
@@ -205,20 +206,25 @@ export function loadTerminalFonts(): Promise<void> {
 }
 
 async function loadFaces() {
-  // Nerd Fonts 3.5.1, JetBrainsMonoNerdFont-Regular (not Symbols Only).
-  // Use the installed face where available; mobile gets the same outlines.
-  const src = 'local("JetBrainsMonoNF-Regular"), url(/fonts/JetBrainsMonoNerdFont-Regular.woff2) format("woff2")';
-  // These icons overhang the 0.6em advance and get clipped in the GPU atlas.
-  // Keep Powerline separators (including U+E0B6) at native size.
-  const icons = { unicodeRange: "U+2665, U+F000-F381", sizeAdjust: "60%" };
-  try {
-    const faces = await Promise.all([
-      new FontFace("Vibefleet Nerd Mono", src).load(),
-      new FontFace("Vibefleet Wide Icons", src, icons).load(),
-    ]);
-    for (const face of faces) document.fonts.add(face);
-  } catch (error) {
-    console.warn("Using system fallback for JetBrainsMono Nerd Font", error);
-  }
+  // Maple Mono NF CN v7.9 supplies Latin, Chinese and Nerd Font glyphs.
+  const maple = 'local("MapleMono-NF-CN-Regular"), local("Maple Mono NF CN"), url(/fonts/MapleMono-NF-CN-Regular.woff2) format("woff2")';
+  const emoji = 'local("NotoColorEmoji"), local("Noto Color Emoji"), url(/fonts/NotoColorEmoji.woff2) format("woff2")';
+  // Fit overhanging Font Awesome glyphs into the GPU atlas's single-cell
+  // slots. Maple's heart and Powerline separators already fit at native size.
+  const icons = { unicodeRange: "U+F000-F381", sizeAdjust: "60%" };
+  const faces = [
+    new FontFace("Vibefleet Maple", maple),
+    new FontFace("Vibefleet Wide Icons", maple, icons),
+    new FontFace("Vibefleet Emoji", emoji),
+  ];
+  await Promise.all(
+    faces.map(async (face) => {
+      try {
+        document.fonts.add(await face.load());
+      } catch (error) {
+        console.warn(`Using system fallback for ${face.family}`, error);
+      }
+    }),
+  );
 }
 export const TERM_FONT_SIZE = 14;

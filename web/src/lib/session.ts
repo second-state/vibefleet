@@ -10,7 +10,7 @@
 
 import { Terminal, FitAddon } from "@nimbleterminal/ntwebterm";
 import { get, writable, type Writable } from "svelte/store";
-import { loadTerminalFonts, TERM_FONT_FAMILY, TERM_FONT_SIZE, TERM_PRESETS } from "./theme";
+import { loadTerminalFonts, SYSTEM_FONT_FAMILY, TERM_FONT_FAMILY, TERM_FONT_SIZE, TERM_PRESETS } from "./theme";
 import { appearance, getAppearance } from "./appearance";
 import { stickyMods, clearMods, applyModsToTyped } from "./mods";
 import { t } from "./i18n";
@@ -82,7 +82,7 @@ export class TerminalSession {
   private gatewayUrl: string;
   private attached = false;
   private ready = false;
-  private unsubscribeTheme?: () => void;
+  private unsubscribeAppearance?: () => void;
   private closed = false;
   /** Mouseup listener for copy-on-selection; removed in close(). */
   #copyOnMouseUp: () => void = () => {};
@@ -99,7 +99,7 @@ export class TerminalSession {
     this.prefix = prefix;
     this.gatewayUrl = gatewayUrl.replace(/\/ws\/?$/i, ""); // base for /term/
     this.term = new Terminal({
-      fontFamily: TERM_FONT_FAMILY,
+      fontFamily: getAppearance().terminalFont === "system" ? SYSTEM_FONT_FAMILY : TERM_FONT_FAMILY,
       fontSize: TERM_FONT_SIZE,
       theme: this.#resolvedTheme(),
       renderer: "auto",
@@ -148,7 +148,7 @@ export class TerminalSession {
     if (this.attached || this.closed) return;
     this.attached = true;
     try {
-      await loadTerminalFonts();
+      if (getAppearance().terminalFont !== "system") await loadTerminalFonts();
       if (this.closed) return;
       await this.term.open(el);
     } catch (error) {
@@ -161,10 +161,13 @@ export class TerminalSession {
     if (this.closed) return;
     this.ready = true;
     let currentTheme: string | undefined;
-    this.unsubscribeTheme = appearance.subscribe(({ theme }) => {
-      if (currentTheme === theme) return;
-      currentTheme = theme;
-      this.term.options.theme = this.#resolvedTheme();
+    this.unsubscribeAppearance = appearance.subscribe(({ theme, terminalFont }) => {
+      if (currentTheme !== theme) {
+        currentTheme = theme;
+        this.term.options.theme = this.#resolvedTheme();
+      }
+      const family = terminalFont === "system" ? SYSTEM_FONT_FAMILY : TERM_FONT_FAMILY;
+      if (this.term.options.fontFamily !== family) void this.#switchFont(family);
     });
     this.fit();
     if (deferred) {
@@ -246,6 +249,16 @@ export class TerminalSession {
     this.#sendInput(data);
   }
 
+  async #switchFont(family: string) {
+    if (family === TERM_FONT_FAMILY) {
+      await loadTerminalFonts();
+      // The pane may have closed or switched back during the download.
+      if (this.closed || getAppearance().terminalFont === "system") return;
+    }
+    this.term.options.fontFamily = family;
+    this.fit();
+  }
+
   /** TermWindow paints the entire background, including the fit margins.
    *  Keep the canvas transparent so the opacity slider works live. */
   #resolvedTheme() {
@@ -281,7 +294,7 @@ export class TerminalSession {
   /** Tear down: close the socket (the gateway kills its attach). */
   close() {
     this.closed = true;
-    this.unsubscribeTheme?.();
+    this.unsubscribeAppearance?.();
     this.ready = false;
     if (this.syncTimer) clearTimeout(this.syncTimer);
     document.removeEventListener("mouseup", this.#copyOnMouseUp);

@@ -9,6 +9,7 @@ import { connection } from "./connection";
 export type Appearance = {
   /** Key into TERM_PRESETS. */
   theme: string;
+  terminalFont: "system" | "builtin";
   /** Background image for the canvas: file path or http(s) URL. Empty = none. */
   canvasBg: string;
   /** Canvas grid backdrop style: dots / lines / cross / none. */
@@ -40,6 +41,7 @@ export type Appearance = {
 
 const DEFAULTS: Appearance = {
   theme: "tokyo-night",
+  terminalFont: "builtin",
   canvasBg: "",
   canvasGrid: "dots",
   canvasBgDim: 55,
