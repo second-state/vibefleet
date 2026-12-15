@@ -194,5 +194,31 @@ export const TERM_PRESETS: Record<string, { label: string; theme: ITheme }> = {
 export const TERM_THEME: ITheme = TOKYO_NIGHT;
 
 export const TERM_FONT_FAMILY =
-  '"JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace, "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji"';
+  '"Vibefleet Wide Icons", "JetBrainsMono NF", "Vibefleet Nerd Mono", "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace, "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji"';
+
+// A single font set per document, shared by every terminal. Load before
+// ntwebterm measures cells or caches missing glyphs in its GPU atlas.
+let fontsReady: Promise<void> | undefined;
+export function loadTerminalFonts(): Promise<void> {
+  if (typeof FontFace === "undefined" || !document.fonts) return Promise.resolve();
+  return (fontsReady ??= loadFaces());
+}
+
+async function loadFaces() {
+  // Nerd Fonts 3.5.1, JetBrainsMonoNerdFont-Regular (not Symbols Only).
+  // Use the installed face where available; mobile gets the same outlines.
+  const src = 'local("JetBrainsMonoNF-Regular"), url(/fonts/JetBrainsMonoNerdFont-Regular.woff2) format("woff2")';
+  // These icons overhang the 0.6em advance and get clipped in the GPU atlas.
+  // Keep Powerline separators (including U+E0B6) at native size.
+  const icons = { unicodeRange: "U+2665, U+F000-F381", sizeAdjust: "60%" };
+  try {
+    const faces = await Promise.all([
+      new FontFace("Vibefleet Nerd Mono", src).load(),
+      new FontFace("Vibefleet Wide Icons", src, icons).load(),
+    ]);
+    for (const face of faces) document.fonts.add(face);
+  } catch (error) {
+    console.warn("Using system fallback for JetBrainsMono Nerd Font", error);
+  }
+}
 export const TERM_FONT_SIZE = 14;

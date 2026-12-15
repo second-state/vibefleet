@@ -10,7 +10,7 @@
 
 import { Terminal, FitAddon } from "@nimbleterminal/ntwebterm";
 import { get, writable, type Writable } from "svelte/store";
-import { TERM_FONT_FAMILY, TERM_FONT_SIZE, TERM_PRESETS } from "./theme";
+import { loadTerminalFonts, TERM_FONT_FAMILY, TERM_FONT_SIZE, TERM_PRESETS } from "./theme";
 import { appearance, getAppearance } from "./appearance";
 import { stickyMods, clearMods, applyModsToTyped } from "./mods";
 import { t } from "./i18n";
@@ -148,6 +148,8 @@ export class TerminalSession {
     if (this.attached || this.closed) return;
     this.attached = true;
     try {
+      await loadTerminalFonts();
+      if (this.closed) return;
       await this.term.open(el);
     } catch (error) {
       if (!this.closed) {
