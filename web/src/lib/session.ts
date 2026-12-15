@@ -102,9 +102,7 @@ export class TerminalSession {
       fontFamily: TERM_FONT_FAMILY,
       fontSize: TERM_FONT_SIZE,
       theme: this.#resolvedTheme(),
-      // ntwebterm 0.6.2's GPU renderers clear to opaque RGB even with
-      // allowTransparency. Canvas2D preserves alpha and Kitty image layers.
-      renderer: "canvas2d",
+      renderer: "auto",
       allowTransparency: true,
       cursorBlink: true,
       scrollback: 2000,
@@ -164,7 +162,7 @@ export class TerminalSession {
     this.unsubscribeTheme = appearance.subscribe(({ theme }) => {
       if (currentTheme === theme) return;
       currentTheme = theme;
-      this.#applyAppearance();
+      this.term.options.theme = this.#resolvedTheme();
     });
     this.fit();
     if (deferred) {
@@ -247,27 +245,11 @@ export class TerminalSession {
   }
 
   /** TermWindow paints the entire background, including the fit margins.
-   *  Keep the canvas transparent even at 100%: ntwebterm doesn't reliably
-   *  apply theme changes after open(), and the slider must work live. */
+   *  Keep the canvas transparent so the opacity slider works live. */
   #resolvedTheme() {
     const a = getAppearance();
     const preset = TERM_PRESETS[a.theme] ?? TERM_PRESETS["tokyo-night"];
     return { ...preset.theme, background: "#00000000" };
-  }
-
-  #applyAppearance() {
-    const theme = this.#resolvedTheme();
-    // ntwebterm 0.6.2's options.theme setter only warns after open().
-    // Reuse its startup color conversion for the WASM ANSI palette, then
-    // repaint default text, selection and cursor via the canvas renderer.
-    Object.assign(this.term.options.theme, theme);
-    const runtime = this.term as unknown as {
-      buildWasmConfig?: () => unknown;
-      wasmTerm?: { applyConfig?: (config: unknown) => void };
-    };
-    const config = runtime.buildWasmConfig?.();
-    if (config) runtime.wasmTerm?.applyConfig?.(config);
-    this.term.renderer?.setTheme(theme);
   }
 
   /** Scroll the pane via PageUp/PageDown (reaches the running app). */

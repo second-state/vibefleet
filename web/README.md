@@ -1,5 +1,15 @@
 # vibefleet
 
+## ntwebterm 本地联调
+
+在 `web/` 运行 `npm ci` 安装锁定的 GitHub Release 包。无需切换依赖或修改 lockfile：
+
+- `npm run dev`：优先使用同级仓库 `../../ntwebterm/dist/ntwebterm.js`，不存在时使用已安装的包。
+- `npm run build:local`：强制使用本地构建，输出到 `web/dist` 供 Rust debug 网关读取。本地文件缺失时构建失败。
+- `npm run build`：始终使用已安装的 Release 包，供 CI 和 `build-release.sh` 使用。直接运行 `cargo build --release` 前也要先执行此命令，避免嵌入上次联调的 `web/dist`。
+
+修改终端引擎源码后，先在 `ntwebterm/` 运行 `bun run build:lib` 重新生成 JS（需已有匹配的 `ghostty-vt.wasm`）。
+
 vibetty 终端会话的 **MQTT Web 查看端**——一个移动优先的"无限画布"终端查看器。浏览器通过
 MQTT-over-WebSocket 连上 broker,自动发现所有在线的 vibetty 实例,以多终端窗口画布的方式
 实时查看与操作,和 [vibekeys](../vibekeys_firmware) 设备看到的是同一批会话。
