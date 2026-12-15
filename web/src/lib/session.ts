@@ -11,7 +11,7 @@
 import { Terminal, FitAddon } from "@nimbleterminal/ntwebterm";
 import { get, writable, type Writable } from "svelte/store";
 import { TERM_FONT_FAMILY, TERM_FONT_SIZE, TERM_PRESETS } from "./theme";
-import { appearance, getAppearance, resolveBgUrl } from "./appearance";
+import { appearance, getAppearance } from "./appearance";
 import { stickyMods, clearMods, applyModsToTyped } from "./mods";
 import { t } from "./i18n";
 
@@ -82,6 +82,7 @@ export class TerminalSession {
   private gatewayUrl: string;
   private attached = false;
   private ready = false;
+  private unsubscribeTheme?: () => void;
   private closed = false;
   /** Mouseup listener for copy-on-selection; removed in close(). */
   #copyOnMouseUp: () => void = () => {};
@@ -101,6 +102,9 @@ export class TerminalSession {
       fontFamily: TERM_FONT_FAMILY,
       fontSize: TERM_FONT_SIZE,
       theme: this.#resolvedTheme(),
+      // ntwebterm 0.6.2's GPU renderers clear to opaque RGB even with
+      // allowTransparency. Canvas2D preserves alpha and Kitty image layers.
+      renderer: "canvas2d",
       allowTransparency: true,
       cursorBlink: true,
       scrollback: 2000,
@@ -118,8 +122,7 @@ export class TerminalSession {
         .catch((e) => showCopiedToast(false, String(e)));
     };
     document.addEventListener("mouseup", this.#copyOnMouseUp);
-    // Appearance (theme preset / terminal background image) applies live.
-    appearance.subscribe(() => this.#applyAppearance());
+
     this.fitAddon = new FitAddon();
     this.term.loadAddon(this.fitAddon);
     this.term.onData((data) => this.#onData(data));
@@ -157,6 +160,12 @@ export class TerminalSession {
     }
     if (this.closed) return;
     this.ready = true;
+    let currentTheme: string | undefined;
+    this.unsubscribeTheme = appearance.subscribe(({ theme }) => {
+      if (currentTheme === theme) return;
+      currentTheme = theme;
+      this.#applyAppearance();
+    });
     this.fit();
     if (deferred) {
       this.set_status("ended"); // shows the click-to-reconnect mask
@@ -237,23 +246,28 @@ export class TerminalSession {
     this.#sendInput(data);
   }
 
-  /** Resolve the xterm theme from the appearance settings. When a terminal
-   *  background image is set, or the opacity slider is below 100, the xterm
-   *  background goes fully transparent: the pane color comes from a
-   *  full-container layer in TermWindow instead — same alpha everywhere, so
-   *  the FitAddon rounding gap at the bottom/right can't show through. */
+  /** TermWindow paints the entire background, including the fit margins.
+   *  Keep the canvas transparent even at 100%: ntwebterm doesn't reliably
+   *  apply theme changes after open(), and the slider must work live. */
   #resolvedTheme() {
     const a = getAppearance();
     const preset = TERM_PRESETS[a.theme] ?? TERM_PRESETS["tokyo-night"];
-    const theme = { ...preset.theme };
-    if (a.termBg || (a.termBgOpacity ?? 100) < 100) {
-      theme.background = "#00000000";
-    }
-    return theme;
+    return { ...preset.theme, background: "#00000000" };
   }
 
   #applyAppearance() {
-    this.term.options.theme = this.#resolvedTheme();
+    const theme = this.#resolvedTheme();
+    // ntwebterm 0.6.2's options.theme setter only warns after open().
+    // Reuse its startup color conversion for the WASM ANSI palette, then
+    // repaint default text, selection and cursor via the canvas renderer.
+    Object.assign(this.term.options.theme, theme);
+    const runtime = this.term as unknown as {
+      buildWasmConfig?: () => unknown;
+      wasmTerm?: { applyConfig?: (config: unknown) => void };
+    };
+    const config = runtime.buildWasmConfig?.();
+    if (config) runtime.wasmTerm?.applyConfig?.(config);
+    this.term.renderer?.setTheme(theme);
   }
 
   /** Scroll the pane via PageUp/PageDown (reaches the running app). */
@@ -283,6 +297,7 @@ export class TerminalSession {
   /** Tear down: close the socket (the gateway kills its attach). */
   close() {
     this.closed = true;
+    this.unsubscribeTheme?.();
     this.ready = false;
     if (this.syncTimer) clearTimeout(this.syncTimer);
     document.removeEventListener("mouseup", this.#copyOnMouseUp);
