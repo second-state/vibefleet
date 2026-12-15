@@ -8,14 +8,10 @@
  * text frame.
  */
 
-import { Terminal } from "@xterm/xterm";
-import { FitAddon } from "@xterm/addon-fit";
-import { ImageAddon } from "@xterm/addon-image";
-import { WebglAddon } from "@xterm/addon-webgl";
-import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
+import { Terminal, FitAddon } from "@nimbleterminal/ntwebterm";
 import { get, writable, type Writable } from "svelte/store";
-import { TERM_FONT_FAMILY, TERM_FONT_SIZE, TERM_PRESETS } from "./theme";
-import { appearance, getAppearance, resolveBgUrl } from "./appearance";
+import { loadTerminalFonts, SYSTEM_FONT_FAMILY, TERM_FONT_FAMILY, TERM_FONT_SIZE, TERM_PRESETS } from "./theme";
+import { appearance, getAppearance } from "./appearance";
 import { stickyMods, clearMods, applyModsToTyped } from "./mods";
 import { t } from "./i18n";
 
@@ -85,6 +81,9 @@ export class TerminalSession {
   private ws: WebSocket | null = null;
   private gatewayUrl: string;
   private attached = false;
+  private ready = false;
+  private unsubscribeAppearance?: () => void;
+  private closed = false;
   /** Mouseup listener for copy-on-selection; removed in close(). */
   #copyOnMouseUp: () => void = () => {};
   private cols = 80;
@@ -100,12 +99,12 @@ export class TerminalSession {
     this.prefix = prefix;
     this.gatewayUrl = gatewayUrl.replace(/\/ws\/?$/i, ""); // base for /term/
     this.term = new Terminal({
-      fontFamily: TERM_FONT_FAMILY,
+      fontFamily: getAppearance().terminalFont === "system" ? SYSTEM_FONT_FAMILY : TERM_FONT_FAMILY,
       fontSize: TERM_FONT_SIZE,
       theme: this.#resolvedTheme(),
+      renderer: "auto",
       allowTransparency: true,
       cursorBlink: true,
-      allowProposedApi: true,
       scrollback: 2000,
     });
     // Shift+drag select → clipboard once on mouse release (xterm core has no
@@ -121,76 +120,55 @@ export class TerminalSession {
         .catch((e) => showCopiedToast(false, String(e)));
     };
     document.addEventListener("mouseup", this.#copyOnMouseUp);
-    // Appearance (theme preset / terminal background image) applies live.
-    appearance.subscribe(() => this.#applyAppearance());
+
     this.fitAddon = new FitAddon();
     this.term.loadAddon(this.fitAddon);
     this.term.onData((data) => this.#onData(data));
-    // Track alternate-screen switches straight from the stream: DECSET /
-    // DECRST with the buffer modes 1049 (alt screen + clear) and the legacy
-    // 47 / 1047. The handlers must return false so xterm still applies the
-    // mode itself.
-    const altModes = new Set([47, 1047, 1049]);
-    const scanAlt =
-      (on: boolean) =>
-      (params: (number | number[])[]): boolean => {
-        if (params.some((p) => altModes.has(Array.isArray(p) ? p[0] : p))) {
-          this.altScreen.set(on);
-        }
-        return false;
-      };
-    this.term.parser.registerCsiHandler({ prefix: "?", final: "h" }, scanAlt(true));
-    this.term.parser.registerCsiHandler({ prefix: "?", final: "l" }, scanAlt(false));
+    this.term.buffer.onBufferChange((buffer) => {
+      this.altScreen.set(buffer.type === "alternate");
+    });
     // Plain PageUp / PageDown share the wheel's #page entry: on the main
     // screen they scroll xterm's own scrollback instead of being forwarded.
     // Checked at keydown time — the buffer check reads xterm's live state,
     // so a program switching buffers is picked up instantly.
     this.term.attachCustomKeyEventHandler((ev) => {
-      if (ev.type !== "keydown") return true;
+      // ntwebterm returns true for handled keys (opposite of xterm.js).
+      if (ev.type !== "keydown") return false;
       const up = ev.key === "PageUp" ? true : ev.key === "PageDown" ? false : null;
-      if (up === null || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return true;
+      if (up === null || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return false;
       this.page(up);
-      return false;
+      return true;
     });
   }
 
   /** Attach the terminal to a DOM element and open the stream. `deferred`
    *  (restored-from-layout windows): render the terminal but stay
    *  disconnected — status lands on "ended", whose mask reconnects. */
-  attach(el: HTMLElement, deferred = false) {
-    if (this.attached) return;
+  async attach(el: HTMLElement, deferred = false) {
+    if (this.attached || this.closed) return;
     this.attached = true;
-    this.term.open(el);
     try {
-      const webgl = new WebglAddon();
-      webgl.onContextLoss(() => webgl.dispose());
-      this.term.loadAddon(webgl);
-    } catch {
-      // WebGL unavailable — the DOM renderer still works.
+      if (getAppearance().terminalFont !== "system") await loadTerminalFonts();
+      if (this.closed) return;
+      await this.term.open(el);
+    } catch (error) {
+      if (!this.closed) {
+        console.error("ntwebterm open failed", error);
+        this.set_status("ended");
+      }
+      return;
     }
-    // Grapheme clustering so emoji (ZWJ sequences, skin tones) measure as
-    // one double-width cell instead of broken halves.
-    try {
-      this.term.loadAddon(new UnicodeGraphemesAddon());
-    } catch {
-      /* fall back to xterm's default width tables */
-    }
-    // Inline images: SIXEL / iTerm IIP render via addon-image 0.9.0. Kitty
-    // graphics support exists only in the unreleased 0.10 beta line (needs
-    // xterm.js 6.x) — until that goes stable, kitty sequences from programs
-    // are parsed by herdr-core's VT model and simply not shown here.
-    try {
-      this.term.loadAddon(new ImageAddon());
-    } catch (e) {
-      console.warn("image addon unavailable:", e);
-    }
-    // FitAddon subtracts the viewport scrollbar width from the available
-    // columns. xterm measures it as `offsetWidth − innerWidth || 15`, so a
-    // CSS-hidden scrollbar (app.css) still yields the 15px fallback and
-    // eats a column. The bar is gone visually — force the reserved width
-    // to 0 as well, or the last column stays background-only.
-    const core = (this.term as any)._core;
-    if (core?.viewport) core.viewport.scrollBarWidth = 0;
+    if (this.closed) return;
+    this.ready = true;
+    let currentTheme: string | undefined;
+    this.unsubscribeAppearance = appearance.subscribe(({ theme, terminalFont }) => {
+      if (currentTheme !== theme) {
+        currentTheme = theme;
+        this.term.options.theme = this.#resolvedTheme();
+      }
+      const family = terminalFont === "system" ? SYSTEM_FONT_FAMILY : TERM_FONT_FAMILY;
+      if (this.term.options.fontFamily !== family) void this.#switchFont(family);
+    });
     this.fit();
     if (deferred) {
       this.set_status("ended"); // shows the click-to-reconnect mask
@@ -238,7 +216,7 @@ export class TerminalSession {
 
   /** Fit the terminal to its container; notifies the gateway on change. */
   fit() {
-    if (!this.attached) return;
+    if (!this.ready) return;
     try {
       this.fitAddon.fit();
     } catch {
@@ -271,23 +249,22 @@ export class TerminalSession {
     this.#sendInput(data);
   }
 
-  /** Resolve the xterm theme from the appearance settings. When a terminal
-   *  background image is set, or the opacity slider is below 100, the xterm
-   *  background goes fully transparent: the pane color comes from a
-   *  full-container layer in TermWindow instead — same alpha everywhere, so
-   *  the FitAddon rounding gap at the bottom/right can't show through. */
+  async #switchFont(family: string) {
+    if (family === TERM_FONT_FAMILY) {
+      await loadTerminalFonts();
+      // The pane may have closed or switched back during the download.
+      if (this.closed || getAppearance().terminalFont === "system") return;
+    }
+    this.term.options.fontFamily = family;
+    this.fit();
+  }
+
+  /** TermWindow paints the entire background, including the fit margins.
+   *  Keep the canvas transparent so the opacity slider works live. */
   #resolvedTheme() {
     const a = getAppearance();
     const preset = TERM_PRESETS[a.theme] ?? TERM_PRESETS["tokyo-night"];
-    const theme = { ...preset.theme };
-    if (a.termBg || (a.termBgOpacity ?? 100) < 100) {
-      theme.background = "#00000000";
-    }
-    return theme;
-  }
-
-  #applyAppearance() {
-    this.term.options.theme = this.#resolvedTheme();
+    return { ...preset.theme, background: "#00000000" };
   }
 
   /** Scroll the pane via PageUp/PageDown (reaches the running app). */
@@ -316,6 +293,9 @@ export class TerminalSession {
 
   /** Tear down: close the socket (the gateway kills its attach). */
   close() {
+    this.closed = true;
+    this.unsubscribeAppearance?.();
+    this.ready = false;
     if (this.syncTimer) clearTimeout(this.syncTimer);
     document.removeEventListener("mouseup", this.#copyOnMouseUp);
     if (this.ws) {

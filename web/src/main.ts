@@ -1,7 +1,7 @@
 import { mount } from "svelte";
 import { get } from "svelte/store";
 import "./app.css";
-import "@xterm/xterm/css/xterm.css";
+import { init } from "@nimbleterminal/ntwebterm";
 import App from "./App.svelte";
 import { connection } from "./lib/connection";
 import "./lib/tabAlert";
@@ -24,8 +24,12 @@ import {
   placementDebug,
 } from "./lib/canvas";
 
-const app = mount(App, {
+// The WASM runtime must be ready before any session constructs a Terminal.
+const app = init().then(() => mount(App, {
   target: document.getElementById("app")!,
+})).catch((error) => {
+  document.getElementById("app")!.textContent = `Terminal initialization failed: ${error}`;
+  throw error;
 });
 
 // Debug handle for console/eval-driven testing.

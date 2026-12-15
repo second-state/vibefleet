@@ -185,6 +185,16 @@
             </select>
           </label>
           <label class="mb-1.5 block text-xs text-slate-400">
+            <div class="mb-1">{$t("terminalFont")}</div>
+            <select
+              class="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-sm text-slate-100 outline-none focus:border-blue-500"
+              bind:value={$appearance.terminalFont}
+            >
+              <option value="system">{$t("fontSystem")}</option>
+              <option value="builtin">{$t("fontBuiltin")}</option>
+            </select>
+          </label>
+          <label class="mb-1.5 block text-xs text-slate-400">
             <div class="mb-1">{$t("canvasBgLabel")}</div>
             <input
               class="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100 outline-none focus:border-blue-500"

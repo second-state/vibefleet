@@ -1,4 +1,4 @@
-import type { ITheme } from "@xterm/xterm";
+import type { ITheme } from "@nimbleterminal/ntwebterm";
 
 /** Tokyo Night inspired terminal palette. */
 export const TOKYO_NIGHT: ITheme = {
@@ -193,6 +193,38 @@ export const TERM_PRESETS: Record<string, { label: string; theme: ITheme }> = {
 /** Kept for compatibility with earlier imports. */
 export const TERM_THEME: ITheme = TOKYO_NIGHT;
 
+export const SYSTEM_FONT_FAMILY = 'ui-monospace, Menlo, Consolas, monospace';
 export const TERM_FONT_FAMILY =
-  '"JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace, "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji"';
+  '"Vibefleet Wide Icons", "Vibefleet Maple", "Vibefleet Emoji", "Apple Color Emoji", "Segoe UI Emoji", ui-monospace, monospace';
+
+// A single font set per document, shared by every terminal. Load before
+// ntwebterm measures cells or caches missing glyphs in its GPU atlas.
+let fontsReady: Promise<void> | undefined;
+export function loadTerminalFonts(): Promise<void> {
+  if (typeof FontFace === "undefined" || !document.fonts) return Promise.resolve();
+  return (fontsReady ??= loadFaces());
+}
+
+async function loadFaces() {
+  // Maple Mono NF CN v7.9 supplies Latin, Chinese and Nerd Font glyphs.
+  const maple = 'local("MapleMono-NF-CN-Regular"), local("Maple Mono NF CN"), url(/fonts/MapleMono-NF-CN-Regular.woff2) format("woff2")';
+  const emoji = 'local("NotoColorEmoji"), local("Noto Color Emoji"), url(/fonts/NotoColorEmoji.woff2) format("woff2")';
+  // Fit overhanging Font Awesome glyphs into the GPU atlas's single-cell
+  // slots. Maple's heart and Powerline separators already fit at native size.
+  const icons = { unicodeRange: "U+F000-F381", sizeAdjust: "60%" };
+  const faces = [
+    new FontFace("Vibefleet Maple", maple),
+    new FontFace("Vibefleet Wide Icons", maple, icons),
+    new FontFace("Vibefleet Emoji", emoji),
+  ];
+  await Promise.all(
+    faces.map(async (face) => {
+      try {
+        document.fonts.add(await face.load());
+      } catch (error) {
+        console.warn(`Using system fallback for ${face.family}`, error);
+      }
+    }),
+  );
+}
 export const TERM_FONT_SIZE = 14;
