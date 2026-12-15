@@ -1,4 +1,4 @@
-import type { ITheme } from "@xterm/xterm";
+import type { ITheme } from "@nimbleterminal/ntwebterm";
 
 /** Tokyo Night inspired terminal palette. */
 export const TOKYO_NIGHT: ITheme = {
