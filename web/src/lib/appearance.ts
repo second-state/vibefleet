@@ -14,6 +14,7 @@ export type Appearance = {
   canvasBg: string;
   /** Canvas grid backdrop style: dots / lines / cross / none. */
   canvasGrid: "dots" | "lines" | "cross" | "none";
+  showRulers: boolean;
   /** Black overlay over the canvas background image, 0–100 (100 = fully
    *  black): dims the picture so terminal windows stand out. */
   canvasBgDim: number;
@@ -44,6 +45,7 @@ const DEFAULTS: Appearance = {
   terminalFont: "builtin",
   canvasBg: "",
   canvasGrid: "dots",
+  showRulers: true,
   canvasBgDim: 55,
   termBg: "",
   termBgOpacity: 100,

@@ -372,7 +372,23 @@
     {$t(badgeKey[state])}
   </button>
 
-  <div class="ml-auto flex items-center gap-2">
+  <div class="ml-auto flex items-center gap-1 sm:gap-2">
+    <button
+      class="flex h-[22px] w-8 items-center justify-center rounded-md text-slate-200 {$appearance.showRulers
+        ? 'bg-blue-600 ring-1 ring-blue-300 hover:bg-blue-500'
+        : 'bg-slate-800 hover:bg-slate-700'}"
+      title={$t("showRulers")}
+      aria-label={$t("showRulers")}
+      aria-pressed={$appearance.showRulers}
+      on:click={() => setAppearance({ showRulers: !$appearance.showRulers })}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <g transform="rotate(-45 12 12)">
+          <rect x="1" y="7.5" width="22" height="9" rx="1.5" />
+          <path d="M5 8v3 M8.5 8v5 M12 8v3 M15.5 8v5 M19 8v3" />
+        </g>
+      </svg>
+    </button>
     <button
       class="flex items-center justify-center rounded-md {$canvasOnly
         ? 'bg-blue-600'

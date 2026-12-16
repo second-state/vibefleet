@@ -5,6 +5,7 @@
   import { cubicOut } from "svelte/easing";
   import ConnectBar from "./components/ConnectBar.svelte";
   import Canvas from "./components/Canvas.svelte";
+  let headerSize: DOMRectReadOnly | undefined;
   import SessionDrawer from "./components/SessionDrawer.svelte";
   import FileDrawer from "./components/FileDrawer.svelte";
   import Keybar from "./components/Keybar.svelte";
@@ -326,7 +327,7 @@
   style:padding="env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"
 >
   <div class="relative h-full">
-    <Canvas />
+    <Canvas headerHeight={headerSize?.height ?? 0} />
     <SessionDrawer />
     <FileDrawer />
     <!-- Keybar floats just below the focused terminal window (fixed, so the
@@ -338,6 +339,7 @@
   {#if $splashDone}
     <div
       class="absolute inset-x-0 top-0 z-30"
+      bind:contentRect={headerSize}
       style:padding-top="env(safe-area-inset-top)"
       transition:fly={{ y: -64, duration: 450, delay: 80, easing: cubicOut }}
     >

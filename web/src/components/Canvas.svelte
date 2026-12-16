@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import { TouchZoom, INITIAL_ZOOM } from "../lib/touchZoom";
+  import CanvasRulers from "./CanvasRulers.svelte";
   import type { PlacementProbe } from "../lib/arrange";
   import {
     orderedPrefixes,
@@ -56,6 +57,8 @@
   const anchorTopCss = `calc(50vh - ${ANCHOR_Y}px)`;
   const originCss = `calc(-50vw + ${ANCHOR_X}px) calc(-50vh + ${ANCHOR_Y}px)`;
 
+  export let headerHeight = 0;
+  const VIEW_KEY = "vibefleet.canvasView";
   let fabric: HTMLElement;
   let touchZoom: TouchZoom;
   let center: number[] = [0, 0];
@@ -169,7 +172,29 @@
   onMount(() => {
     touchZoom = new TouchZoom(fabric);
     fabric.tabIndex = -1; // focusable: entering canvas mode focuses it
+    // Restore before publishing the controller so the first layout and the
+    // first gesture use the same camera. Do not animate from the origin.
+    try {
+      const view = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null");
+      if (view && [view.x, view.y, view.zoom].every(Number.isFinite) && view.zoom > 0) {
+        touchZoom.jump([view.x, view.y], view.zoom);
+        center = touchZoom.center;
+        zoom = touchZoom.zoom;
+        canvasZoom.set(zoom);
+      }
+    } catch { /* Missing storage or invalid saved view. */ }
     zoomController.set(touchZoom);
+
+    let pendingSave: ReturnType<typeof setTimeout> | undefined;
+    function saveView() {
+      if (pendingSave === undefined) return;
+      clearTimeout(pendingSave);
+      pendingSave = undefined;
+      try {
+        localStorage.setItem(VIEW_KEY, JSON.stringify({ x: center[0], y: center[1], zoom }));
+      } catch { /* Storage may be disabled. */ }
+    }
+    window.addEventListener("pagehide", saveView);
     // Middle-click on empty canvas toggles canvas mode (desktop shortcut).
     // Only when the hit element is the fabric itself AND the point is not
     // inside any window — middle-click over a window (e.g. primary-selection
@@ -244,6 +269,8 @@
     const off = touchZoom.onMove(() => {
       center = touchZoom.center;
       zoom = touchZoom.zoom;
+      clearTimeout(pendingSave);
+      pendingSave = setTimeout(saveView, 150);
       canvasZoom.set(touchZoom.zoom);
       canvasMoved.update((n) => n + 1);
       // Blur the focused terminal so panning keeps working when the pointer
@@ -255,6 +282,8 @@
     });
     return () => {
       off();
+      window.removeEventListener("pagehide", saveView);
+      saveView();
       lpCancel();
       fabric.removeEventListener("mousedown", middleToggle);
       fabric.removeEventListener("pointerdown", lpDown);
@@ -379,6 +408,10 @@
       class="pointer-events-none absolute inset-0"
       style={gridBackdropStyle($appearance.canvasGrid ?? "dots")}
     ></div>
+  {/if}
+
+  {#if $splashDone && $appearance.showRulers}
+    <CanvasRulers {center} {zoom} {headerHeight} />
   {/if}
 
   <!-- World container: all windows, scaled and translated by the canvas. -->
