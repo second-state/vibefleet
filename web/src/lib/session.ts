@@ -177,22 +177,42 @@ export class TerminalSession {
     this.#open();
   }
 
-  #open() {
+  #open(reconnecting = false) {
+    // The header's debounced size can lag behind the actual terminal grid.
+    const { cols, rows } = this.term;
     const ws = new WebSocket(
-      `${this.gatewayUrl}/term/${encodeURIComponent(this.prefix)}?cols=${this.cols}&rows=${this.rows}`,
+      `${this.gatewayUrl}/term/${encodeURIComponent(this.prefix)}?cols=${cols}&rows=${rows}`,
     );
     ws.binaryType = "arraybuffer";
     this.ws = ws;
 
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       this.set_status("live");
       // Fresh attach: the repaint that follows is plain screen content, so
       // any alt-screen state from a previous connection no longer applies.
       // A program still on the alt screen re-sends its own DECSET.
       this.altScreen.set(false);
-      // Fit now that we know the real container size; the resize text frame
-      // makes herdr repaint at the right grid.
       this.fit();
+      const { renderer, cols: currentCols, rows: currentRows } = this.term;
+      if (reconnecting && renderer) {
+        // A backgrounded browser can reset the canvas transform. fit() skips
+        // unchanged grids, so restore the backing store before the PTY repaint.
+        try {
+          renderer.resize(currentCols, currentRows);
+          renderer.invalidate();
+        } catch (error) {
+          // GPU recovery may still be in progress. Do not block queued input.
+          console.warn("Terminal renderer reset failed", error);
+        }
+      }
+      this.cols = currentCols;
+      this.rows = currentRows;
+      this.size.set({ cols: currentCols, rows: currentRows });
+      // A fit during CONNECTING may have updated the header but not the PTY.
+      if (reconnecting || currentCols !== cols || currentRows !== rows) {
+        ws.send(JSON.stringify({ cols: currentCols, rows: currentRows }));
+      }
       // Flush input typed while the socket was connecting.
       if (this.#pendingInput.length) {
         const blob = this.#pendingInput.join("");
@@ -234,10 +254,7 @@ export class TerminalSession {
       this.cols = cols;
       this.rows = rows;
       this.size.set({ cols, rows });
-      // The handshake can still be CONNECTING when this fires (boot staggers
-      // mount panes fast) — sending then throws InvalidStateError inside a
-      // render flush and kills every queued update. onopen re-fits anyway,
-      // so an early sync can safely be skipped.
+      // onopen reconciles any grid change during the handshake.
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
         this.ws.send(JSON.stringify({ cols, rows }));
       }
@@ -313,8 +330,9 @@ export class TerminalSession {
       this.ws.close();
       this.ws = null;
     }
-    this.status.set("connecting");
-    this.#open();
+    this.set_status("connecting");
+    this.fit();
+    this.#open(true);
   }
 
   /** xterm keyboard output (soft keyboard, real keys, paste): wrap with the
