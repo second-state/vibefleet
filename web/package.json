@@ -11,7 +11,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
-    "@nimbleterminal/ntwebterm": "https://github.com/L-jasmine/ntwebterm/releases/download/v0.6.2-vibefleet.2/nimbleterminal-ntwebterm-0.6.2-vibefleet.2.tgz",
+    "@nimbleterminal/ntwebterm": "https://github.com/L-jasmine/ntwebterm/releases/download/v0.6.2-vibefleet.3/nimbleterminal-ntwebterm-0.6.2-vibefleet.3.tgz",
     "@tldraw/vec": "^1.9.2",
     "@use-gesture/vanilla": "^10.2.27",
     "asciinema-player": "^3.19.0",
