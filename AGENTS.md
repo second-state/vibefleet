@@ -18,8 +18,8 @@ src/                     Rust 网关
              /api/upload/status、/api/status、/api/shutdown(仅回环)
   tui.rs     `vibefleet tui` 全屏仪表盘(ratatui-kit 组件,探针查 /api/status)
   update.rs  从 GitHub Releases 自更新
-web/                     Svelte 5 + xterm.js 前端(rust-embed 打进 release 二进制)
-  src/lib/      canvas.ts(窗口/焦点/抽屉状态)、session.ts(xterm 会话+剪贴板)、
+web/                     Svelte 5 + ntwebterm 前端(rust-embed 打进 release 二进制)
+  src/lib/      canvas.ts(窗口/焦点/抽屉状态)、session.ts(ntwebterm 会话+剪贴板)、
                 touchZoom.ts、connection.ts、mods.ts(粘滞修饰键)、i18n.ts(中英)、
                 theme.ts/wezterm 主题、actions.ts(原生指针监听)
   src/components/  Canvas、TermWindow、SessionDrawer、FileDrawer、Keybar、
@@ -46,7 +46,8 @@ cd web && npx vitest run       # 前端测试
 - **Linux Chromium 的 contextmenu 在右键按下瞬间触发**(早于知道是否在拖动)→ 画布直接禁用原生右键菜单。
 - **非安全上下文(http:// LAN)**:navigator.clipboard 和 crypto.randomUUID 都不存在 → 剪贴板走 execCommand("copy") 兜底,随机数用 getRandomValues(web/src/lib/session.ts)。
 - **rust-embed**:release 编译期打包 web/dist;debug 运行时读磁盘。
-- **xterm 鼠标上报**:herdr 开鼠标上报后本地拖选失效,Shift+拖选强制本地选区(标准终端惯例)。
+- **终端库**:为支持 Kitty,前端已从 xterm.js 迁移到 `@nimbleterminal/ntwebterm`(vibefleet 定制版,版本见 `web/package.json`)。旧注释中的 xterm 不代表当前依赖。注意自定义按键处理器返回 `true` 表示已处理,与 xterm.js 相反。
+- **终端鼠标上报**:herdr 开鼠标上报后本地拖选失效,Shift+拖选强制本地选区(标准终端惯例)。
 - 主题加新配色时同步更新 web/src/lib/theme.ts(含 wezterm 移植配色)。
 
 ## 工作规则
