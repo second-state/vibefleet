@@ -1,7 +1,6 @@
 /**
  * Sticky modifiers shared by the keybar buttons and the terminal input path:
- * latch Ctrl/Alt/Shift with one tap, the next keypress (a keybar button or a
- * soft-keyboard character) carries them, then they clear.
+ * tap Ctrl/Alt/Shift to hold across multiple keys, tap again to release.
  */
 import { writable } from "svelte/store";
 
@@ -34,7 +33,7 @@ export function applyMods(bytes: string, m: Mods): string {
     default: {
       // Single printable char: ctrl maps to control codes, alt = ESC prefix.
       if (bytes.length === 1) {
-        let out = bytes;
+        let out = m.shift && /^[a-z]$/.test(bytes) ? bytes.toUpperCase() : bytes;
         if (m.ctrl) {
           const code = out.toUpperCase().charCodeAt(0);
           if (code >= 64 && code <= 95) out = String.fromCharCode(code & 0x1f);
@@ -47,14 +46,13 @@ export function applyMods(bytes: string, m: Mods): string {
 }
 
 /** Encode soft-keyboard input with the latched sticky modifiers. Mobile
- *  keyboards have no Ctrl/Alt keys — exactly what the sticky mods are for —
- *  while Shift is already baked into the typed character itself. */
+ *  keyboards have no Ctrl/Alt keys. Preserve already shifted characters. */
 export function applyModsToTyped(data: string, m: Mods): string {
-  if (!m.ctrl && !m.alt) return data;
+  if (!m.ctrl && !m.alt && !m.shift) return data;
   // Escape-sequence bursts (paste, bracketed-paste wrappers) pass verbatim —
   // ctrl-mapping them would mangle the CSI bytes.
   if (data.includes("\x1b")) return data;
   return [...data]
-    .map((ch) => applyMods(ch, { ctrl: m.ctrl, alt: m.alt, shift: false }))
+    .map((ch) => applyMods(ch, m))
     .join("");
 }

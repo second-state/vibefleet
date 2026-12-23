@@ -112,7 +112,7 @@ const zh = {
   paneGoneHint: "远端面板已关闭,窗口即将移除…",
 
   // Keybar
-  stickyModTitle: "粘滞 {mod}:下一次按键(按钮或软键盘输入)附带 {mod}",
+  stickyModTitle: "点击按住 {mod}，再次点击松开",
   scrollUpTitle: "向上滚动服务端 scrollback",
   scrollDownTitle: "向下滚动服务端 scrollback",
   resetZoomTitle: "重置画布缩放到 1×(当前 {zoom}×)",
@@ -262,7 +262,7 @@ const en: Record<MsgKey, string> = {
   paneGoneHint: "Remote pane closed — removing this window…",
 
   // Keybar
-  stickyModTitle: "Sticky {mod}: the next key (button or soft keyboard) carries {mod}",
+  stickyModTitle: "Tap to hold {mod}, tap again to release",
   scrollUpTitle: "Scroll server scrollback up",
   scrollDownTitle: "Scroll server scrollback down",
   resetZoomTitle: "Reset canvas zoom to 1× (currently {zoom}×)",

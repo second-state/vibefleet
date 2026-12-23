@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { tick } from "svelte";
-  import { pendingSuper, vncKeyboard } from "../lib/vncKeys";
+  import { onMount, tick } from "svelte";
+  import { releaseVncMods, toggleVncMod, vncKeyboard, vncMods } from "../lib/vncKeys";
   import {
     focusPrefix,
     getSession,
@@ -74,8 +74,17 @@
     { label: "→", row: 2, col: 3, bytes: "\x1b[C" },
   ];
 
-  /** Sticky modifiers live in lib/mods.ts so the soft-keyboard input path
-   *  (TerminalSession.#onData) consumes them too. */
+  $: activeMods = $focusPrefix === VNC_KEY ? $vncMods : $stickyMods;
+  $: toggle = $focusPrefix === VNC_KEY ? toggleVncMod : toggleMod;
+  // Never carry a held key into another pane.
+  onMount(() => focusPrefix.subscribe(releaseKeys));
+  $: if ($canvasOnly) releaseKeys();
+
+  function releaseKeys() {
+    stopRepeat();
+    clearMods();
+    releaseVncMods();
+  }
 
   const modCls =
     "h-8 min-w-8 shrink-0 touch-manipulation rounded-md px-2 text-sm font-medium ";
@@ -92,7 +101,6 @@
     const m = $stickyMods;
     const any = m.ctrl || m.alt || m.shift;
     session.sendRaw(any ? applyMods(bytes, m) : bytes);
-    if (any) clearMods();
   }
 
   // --- press-and-hold auto-repeat (arrows + ⌫): the first keypress fires
@@ -134,7 +142,7 @@
     "h-8 min-w-8 shrink-0 touch-manipulation rounded-md bg-slate-800 px-2 text-sm text-slate-200 hover:bg-slate-700 active:bg-slate-600";
 </script>
 
-<svelte:window bind:innerWidth={vw} bind:innerHeight={vh} on:pointerup={stopRepeat} on:pointercancel={stopRepeat} />
+<svelte:window on:blur={releaseKeys} bind:innerWidth={vw} bind:innerHeight={vh} on:pointerup={stopRepeat} on:pointercancel={stopRepeat} />
 
 {#if focusedRect && $appearance.keybar !== "hidden" && !$canvasOnly}
   <div
@@ -172,10 +180,10 @@
             {#each KEYS_ROW1 as k (k.label)}
               {#if k.action === "resetZoom" && $focusPrefix === VNC_KEY}
                 <button
-                  class={$pendingSuper ? modOn : modOff}
+                  class={$vncMods.super ? modOn : modOff}
                   title={$t("stickyModTitle", { mod: "Super" })}
-                  aria-pressed={$pendingSuper}
-                  on:pointerdown|preventDefault={() => pendingSuper.update((active) => !active)}
+                  aria-pressed={$vncMods.super}
+                  on:pointerdown|preventDefault={() => toggleVncMod('super')}
                 >Super</button>
               {:else}
               <button
@@ -207,23 +215,26 @@
           </div>
           <div class="flex gap-1 overflow-x-auto">
             <button
-              class={$stickyMods.ctrl ? modOn : modOff}
+              class={activeMods.ctrl ? modOn : modOff}
+              aria-pressed={activeMods.ctrl}
               title={$t("stickyModTitle", { mod: "Ctrl" })}
-              on:pointerdown|preventDefault={() => toggleMod("ctrl")}
+              on:pointerdown|preventDefault={() => toggle("ctrl")}
             >
               Ctrl
             </button>
             <button
-              class={$stickyMods.alt ? modOn : modOff}
+              class={activeMods.alt ? modOn : modOff}
+              aria-pressed={activeMods.alt}
               title={$t("stickyModTitle", { mod: "Alt" })}
-              on:pointerdown|preventDefault={() => toggleMod("alt")}
+              on:pointerdown|preventDefault={() => toggle("alt")}
             >
               Alt
             </button>
             <button
-              class={$stickyMods.shift ? modOn : modOff}
+              class={activeMods.shift ? modOn : modOff}
+              aria-pressed={activeMods.shift}
               title={$t("stickyModTitle", { mod: "Shift" })}
-              on:pointerdown|preventDefault={() => toggleMod("shift")}
+              on:pointerdown|preventDefault={() => toggle("shift")}
             >
               Shift
             </button>

@@ -5,12 +5,13 @@
   import { nativePointerDown, stopNative } from "../lib/actions";
   import { connection } from "../lib/connection";
   import { t } from "../lib/i18n";
-  import { pendingSuper, sendVncKeys, vncKeyboard } from "../lib/vncKeys";
+  import { bindVncModifiers, releaseVncMods, sendVncKeys, vncKeyboard } from "../lib/vncKeys";
 
   export let zoom = 1;
   let screen: HTMLDivElement;
   let client: RFB | undefined;
   let generation = 0;
+  let unbindModifiers: (() => void) | undefined;
   let state: "connecting" | "auth" | "live" | "failed" = "connecting";
   let fields: string[] = [];
   $: rect = $windows.get(VNC_KEY);
@@ -19,7 +20,7 @@
   let typing = false;
   let composing = false;
   $: if ($canvasOnly || !focused || state !== 'live') {
-    pendingSuper.set(false);
+    releaseVncMods();
     keyboard?.blur();
     client?.blur();
   }
@@ -48,7 +49,9 @@
 
   function stop() {
     generation++;
-    pendingSuper.set(false);
+    releaseVncMods();
+    unbindModifiers?.();
+    unbindModifiers = undefined;
     vncKeyboard.set(null);
     client?.disconnect();
     client = undefined;
@@ -74,10 +77,14 @@
       rfb.addEventListener("connect", () => {
         if (client !== rfb) return;
         state = "live";
+        unbindModifiers = bindVncModifiers(rfb);
         vncKeyboard.set({ send: text => sendVncKeys(rfb, text) });
       });
       rfb.addEventListener("disconnect", () => {
         if (client !== rfb) return;
+        unbindModifiers?.();
+        unbindModifiers = undefined;
+        releaseVncMods();
         vncKeyboard.set(null);
         state = "failed";
       });

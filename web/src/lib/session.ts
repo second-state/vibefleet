@@ -12,7 +12,7 @@ import { Terminal, FitAddon } from "@nimbleterminal/ntwebterm";
 import { get, writable, type Writable } from "svelte/store";
 import { loadTerminalFonts, SYSTEM_FONT_FAMILY, TERM_FONT_FAMILY, TERM_FONT_SIZE, TERM_PRESETS } from "./theme";
 import { appearance, getAppearance } from "./appearance";
-import { stickyMods, clearMods, applyModsToTyped } from "./mods";
+import { stickyMods, applyModsToTyped } from "./mods";
 import { t } from "./i18n";
 
 const SYNC_DEBOUNCE_MS = 200;
@@ -335,14 +335,11 @@ export class TerminalSession {
     this.#open(true);
   }
 
-  /** xterm keyboard output (soft keyboard, real keys, paste): wrap with the
-   *  latched sticky modifiers — the mobile keyboard has no Ctrl/Alt — then
-   *  clear them. One keypress, one use. */
+  /** Apply held modifiers to each input until toggled off. */
   #onData(data: string) {
     const m = get(stickyMods);
     if (m.ctrl || m.alt || m.shift) {
       this.#sendInput(applyModsToTyped(data, m));
-      clearMods();
     } else {
       this.#sendInput(data);
     }
