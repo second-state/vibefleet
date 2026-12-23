@@ -150,7 +150,7 @@
     <div class="relative min-h-0 flex-1 overflow-hidden">
       <!-- noVNC converts screen pixels to framebuffer coordinates. Cancel the
            world's CSS scale and let noVNC scale its own canvas instead. -->
-      <div bind:this={screen} style:transform-origin="0 0" style:transform="scale({1 / zoom})"
+      <div class="vnc-screen" bind:this={screen} style:transform-origin="0 0" style:transform="scale({1 / zoom})"
         style:width="{100 * zoom}%" style:height="{100 * zoom}%"></div>
       {#if state !== "live"}
         <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950 p-3 text-sm text-slate-200">
@@ -175,3 +175,10 @@
       use:nativePointerDown={(e) => startDrag(e, true)}></div>
   </div>
 {/if}
+
+<style>
+  /* Override only noVNC's hidden cursor, not server-provided cursor images. */
+  .vnc-screen :global(canvas[style*="cursor: none"]) {
+    cursor: default !important;
+  }
+</style>
