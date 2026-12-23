@@ -64,7 +64,12 @@ export function mixedContentWarning(url: string): boolean {
   return window.location.protocol === "https:" && url.startsWith("ws://");
 }
 
+// Protocol 1 gateways predating capabilities provide terminals and files.
+const legacyCapabilities = { terminal: true, files: true, vnc: false };
+export type Capabilities = typeof legacyCapabilities;
+
 class Connection {
+  readonly capabilities = writable<Capabilities>(legacyCapabilities);
   readonly state: Writable<ConnState> = writable("idle");
   readonly error: Writable<string | null> = writable(null);
   /** Latest pane list pushed by the gateway. */
@@ -126,7 +131,15 @@ class Connection {
       } catch {
         return;
       }
-      if (msg.type === "sessions" && Array.isArray(msg.panes)) {
+      if (ws !== this.ws || !msg) return;
+      if (msg.type === "hello") {
+        const caps = msg.capabilities;
+        this.capabilities.set({
+          terminal: caps?.terminal !== false,
+          files: caps?.files !== false,
+          vnc: caps?.vnc === true,
+        });
+      } else if (msg.type === "sessions" && Array.isArray(msg.panes)) {
         // Skip error-poll results (e.g. herdr socket hiccup): an empty pane
         // list from a failed snapshot must not prune live windows.
         if (!msg.error) {
@@ -163,6 +176,7 @@ class Connection {
       this.ws.close();
       this.ws = null;
     }
+    this.capabilities.set(legacyCapabilities);
     this.panes.set([]);
     this.workspaces.set([]);
     this.state.set("idle");

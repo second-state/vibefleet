@@ -15,6 +15,8 @@
     termCtxRequest,
     ANCHOR_X,
     ANCHOR_Y,
+    VNC_KEY,
+    closeWindow,
     IMAGE_KEY_PREFIX,
     MD_KEY_PREFIX,
     VIDEO_KEY_PREFIX,
@@ -29,6 +31,7 @@
   import { connection } from "../lib/connection";
   import { appearance, resolveBgUrl } from "../lib/appearance";
   import { t } from "../lib/i18n";
+  import VncWindow from "./VncWindow.svelte";
   import TermWindow from "./TermWindow.svelte";
   import ImageWindow from "./ImageWindow.svelte";
   import MdWindow from "./MdWindow.svelte";
@@ -38,6 +41,8 @@
   import TextWindow from "./TextWindow.svelte";
 
   const connState = connection.state;
+  const capabilities = connection.capabilities;
+  $: if (!$capabilities.vnc && $windows.has(VNC_KEY)) closeWindow(VNC_KEY);
   /** The live workspace list — connection itself is not a store, so the
    *  template must not reference `$connection` directly (auto-subscribing a
    *  class instance throws "subscribe is not a function"). */
@@ -423,7 +428,9 @@
     style:transform="scale({zoom}) translate3d({-center[0]}px, {-center[1]}px, 0)"
   >
     {#each shown as key (key)}
-      {#if key.startsWith(IMAGE_KEY_PREFIX)}
+      {#if key === VNC_KEY}
+        <VncWindow {zoom} />
+      {:else if key.startsWith(IMAGE_KEY_PREFIX)}
         <ImageWindow path={key.slice(IMAGE_KEY_PREFIX.length)} {zoom} />
       {:else if key.startsWith("blob:")}
         <ImageWindow winKey={key} blob={$blobImages.get(key) ?? null} {zoom} />

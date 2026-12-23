@@ -6,7 +6,7 @@
     validateGatewayUrl,
     mixedContentWarning,
   } from "../lib/connection";
-  import { drawerOpen, filesOpen, canvasOnly, settingsOpen } from "../lib/canvas";
+  import { drawerOpen, filesOpen, canvasOnly, settingsOpen, openVncWindow } from "../lib/canvas";
   import { appearance, resolveBgUrl, setAppearance, type Appearance } from "../lib/appearance";
   import { TERM_PRESETS } from "../lib/theme";
   import { t, lang, type Lang } from "../lib/i18n";
@@ -49,6 +49,7 @@
   $: centered = $appearance.menuCentered;
   let headerEl: HTMLElement;
 
+  const capabilities = connection.capabilities;
   const connState = connection.state;
   const connError = connection.error;
 
@@ -402,6 +403,19 @@
         <path d="M12 1.5 14.6 9.4 22.5 12 14.6 14.6 12 22.5 9.4 14.6 1.5 12 9.4 9.4 Z" />
       </svg>
     </button>
+    {#if $capabilities.vnc}
+      <button
+        class="rounded-md bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+        on:click={() => {
+          drawerOpen.set(false);
+          filesOpen.set(false);
+          canvasOnly.set(false);
+          closePanel();
+          openVncWindow();
+        }}
+      >VNC</button>
+    {/if}
+    {#if $capabilities.files}
     <button
       class="rounded-md {$filesOpen
         ? 'bg-blue-600'
@@ -414,6 +428,8 @@
     >
       {$canvasOnly ? $t("files") + "(F)" : $t("files")}
     </button>
+    {/if}
+    {#if $capabilities.terminal}
     <button
       class="rounded-md {$drawerOpen
         ? 'bg-blue-600'
@@ -426,6 +442,7 @@
     >
       {$canvasOnly ? $t("sessions") + "(E)" : $t("sessions")}
     </button>
+    {/if}
   </div>
 
 

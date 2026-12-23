@@ -1,4 +1,5 @@
 mod files;
+mod vnc;
 mod hc;
 mod herdr;
 mod pty;
@@ -158,6 +159,9 @@ enum Commands {
         /// Allowed filesystem root for the file API (repeatable).
         #[arg(long = "file-root")]
         file_roots: Vec<PathBuf>,
+        /// Enable /vnc for one fixed VNC server (IP:port). Use only on a trusted network.
+        #[arg(long, env = "VIBEFLEET_VNC", value_name = "IP:PORT")]
+        vnc: Option<std::net::SocketAddr>,
     },
     /// Stop a running gateway (loopback only — see /api/shutdown).
     Stop,
@@ -206,6 +210,7 @@ async fn main() -> Result<()> {
             detach,
             web_dir,
             file_roots,
+            vnc,
         } => {
             if detach {
                 spawn_detached(
@@ -213,11 +218,12 @@ async fn main() -> Result<()> {
                     cli.backend,
                     web_dir.as_ref(),
                     &file_roots,
+                    vnc,
                     herdr_socket.as_deref(),
                 )
                 .await
             } else {
-                run(herdr, cli.backend, cli.bind.clone(), web_dir, file_roots).await
+                run(herdr, cli.backend, cli.bind.clone(), web_dir, file_roots, vnc).await
             }
         }
         Commands::Stop => stop_gateway(&loopback_base(&cli.bind)).await,
@@ -278,6 +284,7 @@ async fn spawn_detached(
     backend: Backend,
     web_dir: Option<&PathBuf>,
     file_roots: &[PathBuf],
+    vnc: Option<std::net::SocketAddr>,
     herdr_socket: Option<&std::path::Path>,
 ) -> Result<()> {
     let base = loopback_base(bind);
@@ -316,6 +323,9 @@ async fn spawn_detached(
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .process_group(0); // detach from the terminal's process group
+    if let Some(target) = vnc {
+        cmd.arg("--vnc").arg(target.to_string());
+    }
     for r in file_roots {
         cmd.arg("--file-root").arg(r);
     }
@@ -446,6 +456,7 @@ async fn run(
     bind: String,
     web_dir: Option<PathBuf>,
     file_roots: Vec<PathBuf>,
+    vnc: Option<std::net::SocketAddr>,
 ) -> Result<()> {
     let sessions_rw = Arc::new(tokio::sync::RwLock::new(String::new()));
     let (changed_tx, changed_rx) = tokio::sync::watch::channel(0u64);
@@ -594,10 +605,12 @@ async fn run(
         backend,
         sessions: sessions_rw,
         changed: changed_rx,
+        vnc,
     });
 
     let ws_routes = axum::Router::new()
         .route("/ws", axum::routing::get(ws::ws_handler))
+        .route("/vnc", axum::routing::get(vnc::handler))
         .route(
             "/term/{terminal_id}",
             axum::routing::get(term::term_handler),

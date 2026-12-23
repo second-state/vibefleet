@@ -22,6 +22,7 @@ use crate::herdr::Herdr;
 #[derive(Clone)]
 pub struct WsState {
     pub herdr: Arc<Herdr>,
+    pub vnc: Option<std::net::SocketAddr>,
     /// Session backend — workspace control ops are herdr-only for now.
     pub backend: Backend,
     /// Latest `{"type":"sessions",...}` JSON, rebuilt on every change.
@@ -39,7 +40,16 @@ pub async fn ws_handler(
 async fn control_sock(state: Arc<WsState>, mut sock: WebSocket) {
     let _ = sock
         .send(Message::text(
-            json!({"type":"hello","protocol":1}).to_string(),
+            json!({
+                "type": "hello",
+                "protocol": 1,
+                "capabilities": {
+                    "terminal": true,
+                    "files": true,
+                    "vnc": state.vnc.is_some(),
+                },
+            })
+            .to_string(),
         ))
         .await;
     let _ = sock.send(Message::text(sessions_json(&state).await)).await;

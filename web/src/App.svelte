@@ -39,6 +39,16 @@
   //
   // In canvas mode the arrow keys focus the nearest window in that direction
   // (falling back to centering the focused window when no neighbor exists).
+  const capabilities = connection.capabilities;
+  $: if (!$capabilities.terminal) {
+    drawerOpen.set(false);
+    drawerKbd.set(false);
+  }
+  $: if (!$capabilities.files) {
+    filesOpen.set(false);
+    filesKbd.set(false);
+  }
+
   onMount(() => {
     let down: { t: number; pts: Map<number, number[]> } | null = null;
     const MAX_MS = 350;
@@ -109,7 +119,7 @@
         return;
       }
       // e → sessions drawer cycle: closed → open+focused → closed.
-      if (e.key === "e" || e.key === "E") {
+      if ($capabilities.terminal && (e.key === "e" || e.key === "E")) {
         e.preventDefault();
         if (get(drawerKbd)) {
           drawerKbd.set(false);
@@ -127,7 +137,7 @@
         return;
       }
       // f → files drawer cycle: closed → open+focused → closed.
-      if (e.key === "f" || e.key === "F") {
+      if ($capabilities.files && (e.key === "f" || e.key === "F")) {
         e.preventDefault();
         if (get(filesKbd)) {
           filesKbd.set(false);
@@ -279,6 +289,7 @@
     // Pasted images go to the file drawer's current dir and open on the
     // canvas. Text pastes are left alone — terminals handle those.
     const onPaste = (e: ClipboardEvent) => {
+      if (!$capabilities.files) return;
       const imgItem = [...(e.clipboardData?.items ?? [])].find((i) =>
         i.type.startsWith("image/"),
       );
@@ -328,8 +339,8 @@
 >
   <div class="relative h-full">
     <Canvas headerHeight={headerSize?.height ?? 0} />
-    <SessionDrawer />
-    <FileDrawer />
+    {#if $capabilities.terminal}<SessionDrawer />{/if}
+    {#if $capabilities.files}<FileDrawer />{/if}
     <!-- Keybar floats just below the focused terminal window (fixed, so the
          canvas never scales it). -->
     <Keybar />

@@ -23,6 +23,8 @@ export const windows: Writable<Map<string, WindowRect>> = writable(new Map());
  *  disconnected (mask + click to reconnect) instead of auto-attaching. */
 export const restoredKeys = new Set<string>();
 
+export const VNC_KEY = "vnc:desktop";
+
 const LAYOUT_KEY = "vibefleet.layout";
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 // Dragging fires moveWindow per pointermove — debounce the localStorage
@@ -32,7 +34,7 @@ windows.subscribe((m) => {
   saveTimer = setTimeout(() => {
     try {
       const data = [...m.entries()]
-        .filter(([key]) => !key.startsWith("blob:")) // in-memory only, nothing to restore
+        .filter(([key]) => key !== VNC_KEY && !key.startsWith("blob:")) // in-memory only, nothing to restore
         .map(([key, r]) => ({ key, ...r }));
       localStorage.setItem(LAYOUT_KEY, JSON.stringify(data));
     } catch {
@@ -228,8 +230,13 @@ export function revealWindow(rect: WindowRect) {
   if (!visible) centerCameraOn(rect);
 }
 
-/** Open a viewer window (image or markdown) for a file path, reusing an
- *  existing window for the same path. */
+export function openVncWindow() {
+  // Keep the keyboard toggle and title bar reachable on a phone.
+  const vp = viewportRect();
+  const w = vp ? Math.max(300, Math.min(960, Math.floor(vp.x1 - vp.x0 - 24))) : 960;
+  openFileWindow(VNC_KEY, w, Math.round(w * 9 / 16) + 34);
+}
+
 function openFileWindow(prefix: string, w: number, h: number) {
   const existing = get(windows).get(prefix);
   if (existing) {

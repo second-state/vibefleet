@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@nimbleterminal/ntwebterm": "https://github.com/L-jasmine/ntwebterm/releases/download/v0.6.2-vibefleet.4/nimbleterminal-ntwebterm-0.6.2-vibefleet.4.tgz",
+    "@novnc/novnc": "^1.7.0",
     "@tldraw/vec": "^1.9.2",
     "@use-gesture/vanilla": "^10.2.27",
     "asciinema-player": "^3.19.0",
@@ -27,6 +28,7 @@
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.1.0",
     "@tsconfig/svelte": "^5.0.4",
+    "@types/novnc__novnc": "^1.7.0",
     "svelte": "^5.0.0",
     "svelte-check": "^4.1.0",
     "tailwindcss": "^4.1.0",

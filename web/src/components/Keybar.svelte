@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { pendingSuper, vncKeyboard } from "../lib/vncKeys";
   import {
     focusPrefix,
     getSession,
@@ -8,6 +9,7 @@
     canvasMoved,
     windows,
     IMAGE_KEY_PREFIX,
+    VNC_KEY,
   } from "../lib/canvas";
   import { stickyMods, toggleMod, clearMods, applyMods } from "../lib/mods";
   import { appearance } from "../lib/appearance";
@@ -30,9 +32,9 @@
   const clamp = (v: number, lo: number, hi: number) =>
     Math.min(Math.max(v, lo), Math.max(lo, hi));
 
-  /** Focused window — terminals only (image windows have no keys). */
+  /** Show desktop controls only once RFB is ready for input. */
   $: focusedRect =
-    $focusPrefix && !$focusPrefix.startsWith(IMAGE_KEY_PREFIX)
+    $focusPrefix && !$focusPrefix.startsWith(IMAGE_KEY_PREFIX) && ($focusPrefix !== VNC_KEY || $vncKeyboard)
       ? ($windows.get($focusPrefix) ?? null)
       : null;
 
@@ -84,6 +86,7 @@
 
   function press(bytes: string) {
     const prefix = $focusPrefix;
+    if (prefix === VNC_KEY) return $vncKeyboard?.send(bytes);
     const session = prefix ? getSession(prefix) : null;
     if (!session) return;
     const m = $stickyMods;
@@ -115,6 +118,7 @@
 
   function doScroll(up: boolean) {
     const prefix = $focusPrefix;
+    if (prefix === VNC_KEY) return press(up ? '\x1b[5~' : '\x1b[6~');
     const session = prefix ? getSession(prefix) : null;
     session?.page(up);
   }
@@ -166,6 +170,14 @@
         <div class="flex min-w-0 flex-1 flex-col gap-1">
           <div class="flex gap-1 overflow-x-auto">
             {#each KEYS_ROW1 as k (k.label)}
+              {#if k.action === "resetZoom" && $focusPrefix === VNC_KEY}
+                <button
+                  class={$pendingSuper ? modOn : modOff}
+                  title={$t("stickyModTitle", { mod: "Super" })}
+                  aria-pressed={$pendingSuper}
+                  on:pointerdown|preventDefault={() => pendingSuper.update((active) => !active)}
+                >Super</button>
+              {:else}
               <button
                 class={k.action === "resetZoom" && Math.abs($canvasZoom - 1) > 0.01
                   ? modOn
@@ -190,6 +202,7 @@
               >
                 {k.label}
               </button>
+              {/if}
             {/each}
           </div>
           <div class="flex gap-1 overflow-x-auto">
