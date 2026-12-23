@@ -166,7 +166,11 @@ enum Commands {
     /// Stop a running gateway (loopback only — see /api/shutdown).
     Stop,
     /// Fullscreen status dashboard for the herdr plugin pane.
-    Tui,
+    Tui {
+        /// Initial VNC target for Start (disabled by default).
+        #[arg(long, env = "VIBEFLEET_VNC", value_name = "IP:PORT")]
+        vnc: Option<std::net::SocketAddr>,
+    },
     /// Show whether a gateway is running and which version.
     Status,
     /// Self-update from GitHub Releases (installs like install.sh).
@@ -228,7 +232,7 @@ async fn main() -> Result<()> {
         }
         Commands::Stop => stop_gateway(&loopback_base(&cli.bind)).await,
         Commands::Status => status_gateway(&loopback_base(&cli.bind)).await,
-        Commands::Tui => tui::run(cli.bind.clone(), cli.backend, cli.herdr_socket.clone()).await,
+        Commands::Tui { vnc } => tui::run(cli.bind, cli.backend, cli.herdr_socket, vnc).await,
         Commands::Update { tag } => update::run(Some(tag)).await.map_err(anyhow::Error::msg),
     }
 }
@@ -353,7 +357,9 @@ fn loopback_base(bind: &str) -> String {
         .trim_start_matches("http://")
         .trim_start_matches("https://");
     let (host, port) = bare.rsplit_once(':').unwrap_or((bare, "80"));
-    let host = if host.is_empty() || host == "0.0.0.0" {
+    let host = if host == "[::]" {
+        "[::1]"
+    } else if host.is_empty() || host == "0.0.0.0" {
         "127.0.0.1"
     } else {
         host
