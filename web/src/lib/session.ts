@@ -346,6 +346,13 @@ export class TerminalSession {
   }
 
   #sendInput(data: string) {
+    // If the normal buffer is scrolled back, any real input should return to
+    // the live prompt first. Alternate-screen programs (vim, less, etc.) own
+    // their viewport and must keep receiving input without this adjustment.
+    const buffer = this.term.buffer.active;
+    if (buffer.type === "normal" && buffer.viewportY > 0) {
+      this.term.scrollToBottom();
+    }
     if (this.ws?.readyState !== WebSocket.OPEN) {
       // Still connecting: queue so nothing typed during a reconnect is lost.
       if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
