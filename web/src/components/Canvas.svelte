@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, onDestroy } from "svelte";
+  import { onMount, onDestroy, tick } from "svelte";
+  import { stopNative } from "../lib/actions";
   import { TouchZoom, INITIAL_ZOOM } from "../lib/touchZoom";
   import CanvasRulers from "./CanvasRulers.svelte";
   import type { PlacementProbe } from "../lib/arrange";
@@ -316,8 +317,8 @@
   }
 
   // --- right-click on empty canvas: new session via a workspace picker ---
-  // 新建会话 is a submenu: the first item creates a workspace (same "web"
-  // default label as the drawer), the rest target an existing one — the
+  // 新建会话 is a submenu: the first item asks for a workspace name,
+  // the rest target an existing one — the
   // session is only created after the user picked. Fixed positioning is
   // safe here: the fabric is not inside the transformed world container.
   let canvasMenu: { x: number; y: number } | null = null;
@@ -359,12 +360,27 @@
     connection.createPane(workspaceId, undefined, (sid) => openWindow(sid));
     setTimeout(() => (creatingSession = false), 5000);
   }
-  /** New workspace (with its first shell pane), opened on the canvas. */
+  let showWorkspaceInput = false;
+  let workspaceName = "";
+  let workspaceInput: HTMLInputElement;
+
   function canvasNewWorkspace() {
     if (creatingSession || $connState !== "connected") return;
-    creatingSession = true;
     closeCanvasMenu();
-    connection.createWorkspace("web", undefined, (sid) => openWindow(sid));
+    workspaceName = "";
+    showWorkspaceInput = true;
+    tick().then(() => workspaceInput?.focus());
+  }
+
+  function confirmWorkspace() {
+    if (creatingSession || $connState !== "connected") return;
+    const label = workspaceName.trim() || "web";
+    showWorkspaceInput = false;
+    creatingSession = true;
+    connection.createWorkspace(label, undefined, (sid) => {
+      creatingSession = false;
+      openWindow(sid);
+    });
     setTimeout(() => (creatingSession = false), 5000);
   }
 </script>
@@ -519,6 +535,26 @@
           {/each}
         </div>
       </div>
+    </div>
+  {/if}
+
+  {#if showWorkspaceInput}
+    <div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+      role="presentation" use:stopNative={["pointerdown", "wheel", "dblclick"]}>
+      <form class="w-full max-w-sm rounded-lg border border-slate-700 bg-[#1a1b26] p-4 text-slate-200 shadow-xl"
+        on:submit|preventDefault={confirmWorkspace}>
+        <label for="canvas-workspace-name" class="mb-2 block text-sm font-medium">{$t("newWorkspace")}</label>
+        <input id="canvas-workspace-name" bind:this={workspaceInput} bind:value={workspaceName}
+          class="w-full rounded border border-slate-600 bg-slate-900 px-3 py-2 text-sm outline-none focus:border-blue-500"
+          placeholder={$t("newWorkspaceName")} autocomplete="off"
+          on:keydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); showWorkspaceInput = false; } }} />
+        <div class="mt-3 flex justify-end gap-2">
+          <button type="button" class="rounded px-3 py-1.5 text-sm hover:bg-slate-700"
+            on:click={() => showWorkspaceInput = false}>{$t("cancel")}</button>
+          <button type="submit" class="rounded bg-blue-600 px-3 py-1.5 text-sm hover:bg-blue-500"
+            disabled={$connState !== "connected"}>{$t("newWorkspace")}</button>
+        </div>
+      </form>
     </div>
   {/if}
 
