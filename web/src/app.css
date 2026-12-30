@@ -23,6 +23,12 @@ body {
   display: none;
 }
 
+/* The final grid correction is animated on pointer release; normal dragging
+   remains immediate because this class is only present for 180ms. */
+.canvas-snap-transition {
+  transition: left 160ms ease-out, top 160ms ease-out, width 160ms ease-out, height 160ms ease-out;
+}
+
 /* Thin scrollbars for panels */
 * {
   scrollbar-width: thin;

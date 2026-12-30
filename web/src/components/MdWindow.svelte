@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { marked } from "marked";
   import DOMPurify from "dompurify";
-  import { windows, focusPrefix, moveWindow, closeWindow, canvasOnly } from "../lib/canvas";
+  import { windows, focusPrefix, moveWindow, snapWindow, closeWindow, canvasOnly } from "../lib/canvas";
   import { nativePointerDown, stopNative } from "../lib/actions";
   import { connection } from "../lib/connection";
   import { t } from "../lib/i18n";
@@ -129,6 +129,7 @@
   }
   function headerUp() {
     drag = null;
+    snapWindow(key(), "move");
   }
 </script>
 
@@ -146,7 +147,7 @@
     use:stopNative={["dblclick"]}
     on:wheel={onWheel}
     role="presentation"
-    data-window="1"
+    data-window="1" data-window-key={key()}
   >
     <div
       class="pointer-events-auto flex h-8 shrink-0 cursor-grab select-none items-center gap-2 border-b border-slate-800 bg-[#1f2233] px-2 active:cursor-grabbing"

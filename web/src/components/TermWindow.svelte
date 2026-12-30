@@ -8,6 +8,7 @@
     windows,
     focusPrefix,
     moveWindow,
+    snapWindow,
     closeWindow,
     canvasOnly,
     filesNavigate,
@@ -269,6 +270,7 @@ import { stopNative, nativePointerDown } from "../lib/actions";
   }
   function headerUp() {
     drag = null;
+    snapWindow(prefix, "move");
   }
 
   // --- corner resize ---
@@ -303,6 +305,7 @@ import { stopNative, nativePointerDown } from "../lib/actions";
     }
     session?.fit();
     resizing = null;
+    snapWindow(prefix, "resize");
   }
 
   // Wheel over the focused terminal sends PageUp/PageDown to the remote pane
@@ -361,7 +364,7 @@ import { stopNative, nativePointerDown } from "../lib/actions";
     role="presentation"
     data-focused-window={focused ? "1" : undefined}
     data-chrome={$appearance.chrome}
-    data-window="1"
+    data-window="1" data-window-key={prefix}
     data-prefix={prefix}
   >
     <!-- Header / drag handle -->

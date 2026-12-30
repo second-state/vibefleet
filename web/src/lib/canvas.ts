@@ -6,6 +6,7 @@
 
 import { derived, get, writable, type Writable } from "svelte/store";
 import { arrangeNewTerminal, type PlacementProbe } from "./arrange";
+import { getAppearance } from "./appearance";
 import type { TerminalSession } from "./session";
 
 export type WindowRect = { x: number; y: number; w: number; h: number };
@@ -15,6 +16,9 @@ export const DEFAULT_W = 720;
 export const DEFAULT_H = 440;
 export const MIN_W = 320;
 export const MIN_H = 200;
+/** The visual canvas grid is 64 world pixels; snapping uses the same spacing. */
+export const CANVAS_GRID_SIZE = 64;
+export type WindowSnapMode = "move" | "resize";
 
 /** All open windows, by instance prefix. */
 export const windows: Writable<Map<string, WindowRect>> = writable(new Map());
@@ -417,7 +421,35 @@ export function closeWindow(prefix: string) {
 export function moveWindow(prefix: string, rect: WindowRect) {
   const map = get(windows);
   if (!map.has(prefix)) return;
+  // Keep pointer movement fluid. Snapping is applied once on release so the
+  // final correction can animate instead of jumping on every pointermove.
   windows.set(new Map(map).set(prefix, rect));
+}
+
+export function snapWindow(prefix: string, mode: WindowSnapMode) {
+  if (!getAppearance().snapToGrid) return;
+  const rect = get(windows).get(prefix);
+  if (!rect) return;
+  const snapped = mode === "resize"
+    ? {
+        ...rect,
+        w: Math.max(MIN_W, Math.round((rect.x + rect.w) / CANVAS_GRID_SIZE) * CANVAS_GRID_SIZE - rect.x),
+        h: Math.max(MIN_H, Math.round((rect.y + rect.h) / CANVAS_GRID_SIZE) * CANVAS_GRID_SIZE - rect.y),
+      }
+    : {
+        ...rect,
+        x: Math.round(rect.x / CANVAS_GRID_SIZE) * CANVAS_GRID_SIZE,
+        y: Math.round(rect.y / CANVAS_GRID_SIZE) * CANVAS_GRID_SIZE,
+      };
+  if (snapped.x === rect.x && snapped.y === rect.y && snapped.w === rect.w && snapped.h === rect.h) return;
+
+  const element = typeof document === "undefined"
+    ? null
+    : [...document.querySelectorAll<HTMLElement>("[data-window-key]")]
+        .find((el) => el.dataset.windowKey === prefix);
+  element?.classList.add("canvas-snap-transition");
+  windows.set(new Map(get(windows)).set(prefix, snapped));
+  if (element) window.setTimeout(() => element.classList.remove("canvas-snap-transition"), 180);
 }
 
 /** Move the focused window to the front of the z-order (svelte each order). */

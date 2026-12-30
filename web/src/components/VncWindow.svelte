@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type RFB from "@novnc/novnc";
-  import { VNC_KEY, windows, focusPrefix, moveWindow, closeWindow, canvasOnly } from "../lib/canvas";
+  import { VNC_KEY, windows, focusPrefix, moveWindow, snapWindow, closeWindow, canvasOnly } from "../lib/canvas";
   import { nativePointerDown, stopNative } from "../lib/actions";
   import { connection } from "../lib/connection";
   import { t } from "../lib/i18n";
@@ -117,20 +117,22 @@
     if (!drag || !rect) return;
     const x = Math.round(e.clientX / zoom - drag.x);
     const y = Math.round(e.clientY / zoom - drag.y);
-    moveWindow(VNC_KEY, drag.resize
-      ? { ...rect, w: Math.max(300, x), h: Math.max(210, y) }
-      : { ...rect, x, y });
+    moveWindow(VNC_KEY, drag.resize ? { ...rect, w: Math.max(300, x), h: Math.max(210, y) } : { ...rect, x, y });
+  }
+  function endDrag() {
+    if (drag) snapWindow(VNC_KEY, drag.resize ? "resize" : "move");
+    drag = null;
   }
 </script>
 
 {#if rect}
-  <div data-window="1" data-focused-window={focused ? '1' : undefined} role="presentation"
+  <div data-window="1" data-window-key={VNC_KEY} data-focused-window={focused ? '1' : undefined} role="presentation"
     class="absolute flex flex-col overflow-hidden rounded-lg border bg-black shadow-2xl {focused ? 'border-slate-500' : 'border-slate-800'}"
     class:pointer-events-none={$canvasOnly}
     style:left="{rect.x}px" style:top="{rect.y}px" style:width="{rect.w}px" style:height="{rect.h}px"
     use:nativePointerDown={() => focusPrefix.set(VNC_KEY)}
     use:stopNative={["dblclick", "wheel", "contextmenu", "touchstart", "touchmove"]}
-    on:pointermove={move} on:lostpointercapture={() => drag = null}>
+    on:pointermove={move} on:pointerup={endDrag} on:lostpointercapture={endDrag}>
     <div role="presentation" class="pointer-events-auto flex h-8 shrink-0 cursor-grab select-none items-center gap-2 bg-[#1f2233] px-2 text-xs text-slate-300"
       use:nativePointerDown={startDrag}>
       <span class="flex-1">VNC</span>

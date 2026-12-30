@@ -14,6 +14,8 @@ export type Appearance = {
   canvasBg: string;
   /** Canvas grid backdrop style: dots / lines / cross / none. */
   canvasGrid: "dots" | "lines" | "cross" | "none";
+  /** Snap window movement and resize edges to the canvas grid. */
+  snapToGrid: boolean;
   showRulers: boolean;
   /** Black overlay over the canvas background image, 0–100 (100 = fully
    *  black): dims the picture so terminal windows stand out. */
@@ -45,6 +47,7 @@ const DEFAULTS: Appearance = {
   terminalFont: "builtin",
   canvasBg: "",
   canvasGrid: "dots",
+  snapToGrid: false,
   showRulers: true,
   canvasBgDim: 55,
   termBg: "",
@@ -66,6 +69,7 @@ function load(): Appearance {
       // sanitize removed styles (e.g. "hud") back to the default
       if (!["classic", "glass", "cyber"].includes(a.chrome)) a.chrome = "classic";
       if (!["dots", "lines", "cross", "none"].includes(a.canvasGrid)) a.canvasGrid = "dots";
+      if (typeof a.snapToGrid !== "boolean") a.snapToGrid = false;
       return a;
     }
   } catch {

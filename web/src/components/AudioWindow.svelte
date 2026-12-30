@@ -3,6 +3,7 @@
     windows,
     focusPrefix,
     moveWindow,
+    snapWindow,
     closeWindow,
     canvasOnly,
   } from "../lib/canvas";
@@ -51,6 +52,7 @@
   }
   function headerUp() {
     drag = null;
+    snapWindow(key(), "move");
   }
 </script>
 
@@ -72,7 +74,7 @@
     role="presentation"
     data-focused-window={focused ? "1" : undefined}
     data-chrome={$appearance.chrome}
-    data-window="1"
+    data-window="1" data-window-key={key()}
   >
     <div
       class="win-head pointer-events-auto flex h-8 shrink-0 cursor-grab select-none items-center gap-2 border-b border-slate-800 bg-[#1f2233] px-2 active:cursor-grabbing"

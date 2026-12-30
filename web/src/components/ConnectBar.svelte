@@ -242,6 +242,14 @@
               {/each}
             </div>
           </div>
+          <label class="mb-1.5 flex cursor-pointer items-center gap-2 text-xs text-slate-400">
+            <input
+              type="checkbox"
+              class="h-4 w-4 accent-blue-600"
+              bind:checked={$appearance.snapToGrid}
+            />
+            {$t("snapToGrid")}
+          </label>
           <!-- splash animation: video/image played once on page load -->
           <label class="mb-1.5 block text-xs text-slate-400">
             <div class="mb-1">{$t("splashLabel")}</div>
